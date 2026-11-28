@@ -682,6 +682,34 @@ export class FeedService {
   }
 
   /**
+   * The small inline version of that same file. It goes through the exact
+   * published-post and NDA checks above, then the attachment service applies
+   * its own scan/access checks and resizes. Only clean images are requested;
+   * the original remains the download and full-size viewer's job.
+   */
+  async displayAttachmentImage(
+    viewerUserId: string,
+    postId: string,
+    attachmentId: string,
+    width: number,
+  ) {
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, deletedAt: null },
+      select: {
+        id: true, postType: true, accountType: true, accountId: true,
+        status: true, deletedAt: true, details: true, audience: true,
+      },
+    });
+    if (!post || !canViewPublished(await viewerScope(this.prisma, viewerUserId), post)) {
+      throw new NotFoundException('Post not found.');
+    }
+    if (!(await this.nda.unlocks(viewerUserId, post))) {
+      throw new ForbiddenException(NDA_ERRORS.NDA_REQUIRED);
+    }
+    return this.attachments.displayForFeed(postId, attachmentId, viewerUserId, width);
+  }
+
+  /**
    * Display names for the posting accounts. An organisation or institution's
    * post answers with the body's name, never the person who pressed publish;
    * the author (person) is kept only as the fallback picture/name for an

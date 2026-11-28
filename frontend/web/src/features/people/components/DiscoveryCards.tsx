@@ -60,7 +60,7 @@ function EcosystemTrendsCard({ trends }: { trends: readonly (readonly [string, n
                 <p className="text-xs text-muted">{count} {count === 1 ? 'post' : 'posts'}</p>
               </div>
               {index === 0 && count >= 3 ? (
-                <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
+                <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-xs font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
               ) : null}
             </li>
           ))}
@@ -111,7 +111,7 @@ function PeopleCard({
               <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEF2FF] text-xs font-bold text-primary">
                 {person.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={person.avatarUrl} alt="" className="h-full w-full object-cover" />
+                  <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-full w-full object-cover" />
                 ) : (
                   person.name.slice(0, 2).toUpperCase()
                 )}
@@ -130,7 +130,7 @@ function PeopleCard({
           ))}
         </ul>
       )}
-      <p className="flex items-center gap-1.5 border-t border-slate-100 pt-2 text-[11px] text-muted">
+      <p className="flex items-center gap-1.5 border-t border-slate-100 pt-2 text-xs text-muted">
         <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
         Ranked from live profiles on IIHub
       </p>

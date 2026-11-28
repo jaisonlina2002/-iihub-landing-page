@@ -168,7 +168,7 @@ function TopBar({ page, manage }: { page: OrgPageData; manage?: OrgPageManage })
           </Link>
           {manage ? (
             <>
-              <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+              <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-indigo-700">
                 Admin
               </span>
               <span className="hidden border-l border-slate-200 pl-3 text-sm font-semibold text-slate-500 md:inline">
@@ -220,7 +220,7 @@ function Meta({ icon, children }: { icon: keyof typeof ICON_PATHS; children: Rea
   if (!children) return null;
   return (
     <li className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-      <Icon name={icon} className="h-4 w-4 text-slate-400" />
+      <Icon name={icon} className="h-4 w-4 text-muted" />
       {children}
     </li>
   );
@@ -450,7 +450,7 @@ function AdminTools({ onDashboard }: { onDashboard: () => void }) {
         <li>
           <Link href="/org/profile-setup" className={row}>
             Edit page details
-            <Icon name="external" className="h-4 w-4 text-slate-400" />
+            <Icon name="external" className="h-4 w-4 text-muted" />
           </Link>
         </li>
         <li>
@@ -514,7 +514,7 @@ function Dashboard({ page, manage }: { page: OrgPageData; manage: OrgPageManage 
                     <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-slate-300 group-hover:border-indigo-500" />
                     {FIELD_LABELS[field] ?? field}
                   </span>
-                  <span aria-hidden="true" className="text-slate-400 transition-transform group-hover:translate-x-0.5">&rarr;</span>
+                  <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-0.5">&rarr;</span>
                 </Link>
               </li>
             ))}
@@ -639,11 +639,14 @@ export default function OrgPage({
   page,
   manage,
   banner,
+  back,
 }: {
   page: OrgPageData;
   manage?: OrgPageManage;
   /** Shown above the header, for example "This is your page". */
   banner?: ReactNode;
+  /** A Back control, placed under the top bar (not above the site's own header). */
+  back?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('home');
   const p = page.profile;
@@ -661,6 +664,7 @@ export default function OrgPage({
       <TopBar page={page} manage={manage} />
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-6">
+        {back ? <div className="mb-3">{back}</div> : null}
         {banner ? (
           <div className="anim-rise mb-4">{banner}</div>
         ) : manage ? (
@@ -763,7 +767,7 @@ export default function OrgPage({
                 >
                   {t.label}
                   {t.id === 'dashboard' ? (
-                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-indigo-700">
                       Owner
                     </span>
                   ) : null}

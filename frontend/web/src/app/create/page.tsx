@@ -926,8 +926,8 @@ function CreatePostForm() {
   // The title is milestone-2's own input: same compact sizing, plain white,
   // while their extra fields below sit on slate-50.
   const titleInput =
-    "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
-  const labelCls = "block text-[11px] font-bold uppercase text-slate-500";
+    "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-muted focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
+  const labelCls = "block text-xs font-bold uppercase text-slate-500";
   const selectedTone = toneFor(selectedType?.domain);
   const notifyChoice: NotifyChoice = { enabled: notifyOn ?? typeId === "announcement", types: notifyTypes };
 
@@ -979,7 +979,7 @@ function CreatePostForm() {
                   type="button"
                   onClick={leaveEditor}
                   aria-label="Close"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6 6 18" />
@@ -989,7 +989,7 @@ function CreatePostForm() {
                 <Link
                   href={homeRoute}
                   aria-label="Close"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6 6 18" />
@@ -1262,7 +1262,7 @@ function CreatePostForm() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums ${
                       readinessScore.complete
                         ? "border-slate-300 bg-slate-50 text-slate-700"
                         : "border-amber-200 bg-amber-50 text-amber-800"
@@ -1281,12 +1281,12 @@ function CreatePostForm() {
                         className="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                       >
                         <div className="flex min-w-0 items-start gap-2">
-                          <span className="mt-0.5 shrink-0 text-[11px] font-bold tabular-nums text-slate-400">
+                          <span className="mt-0.5 shrink-0 text-xs font-bold tabular-nums text-muted">
                             {point.point}.
                           </span>
                           <div className="min-w-0">
                             <p className="text-xs font-semibold leading-5 text-slate-800">{point.label}</p>
-                            <p className="text-[11px] leading-4 text-slate-500">{point.hint}</p>
+                            <p className="text-xs leading-4 text-slate-500">{point.hint}</p>
                           </div>
                         </div>
                         <div
@@ -1306,7 +1306,7 @@ function CreatePostForm() {
                             return (
                               <label
                                 key={value}
-                                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${tone}`}
+                                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${tone}`}
                               >
                                 <input
                                   type="radio"
@@ -1398,7 +1398,7 @@ function CreatePostForm() {
                     setValue("body", e.target.value);
                     clearField("description");
                   }}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] leading-5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] leading-5 text-slate-900 placeholder:text-muted focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 />
                 {fieldErrors.description ? (
                   <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
@@ -1531,7 +1531,7 @@ function CreatePostForm() {
                 ride inside the draft's `details`. */}
             {step === 3 ? (
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-              <label htmlFor="post-tags" className="shrink-0 text-[11px] font-bold uppercase text-slate-500">
+              <label htmlFor="post-tags" className="shrink-0 text-xs font-bold uppercase text-slate-500">
                 Tags
               </label>
               <input
@@ -1542,7 +1542,7 @@ function CreatePostForm() {
                   setError(null);
                 }}
                 placeholder="robotics, iot, agriculture"
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-muted focus:ring-0"
               />
             </div>
             ) : null}

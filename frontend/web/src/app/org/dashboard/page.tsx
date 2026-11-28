@@ -119,7 +119,7 @@ function PostRow({ post }: { post: OrgDashboardPost }) {
         ) : null}
       </div>
       <span
-        className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+        className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${
           published ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'
         }`}
       >
@@ -481,7 +481,7 @@ export default function OrgDashboardPage() {
                       <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-slate-300 group-hover:border-indigo-500" />
                       Add {FIELD_LABELS[field] ?? field}
                     </span>
-                    <span aria-hidden="true" className="text-slate-400">&rarr;</span>
+                    <span aria-hidden="true" className="text-muted">&rarr;</span>
                   </Link>
                 </li>
               ))}

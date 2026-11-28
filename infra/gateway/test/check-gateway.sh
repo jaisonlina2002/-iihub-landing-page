@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts APISIX with infra/gateway/{config,apisix}.yaml in front of a stand-in
-# core (the API) and a stand-in web (the website) and checks what the gateway
+# Starts APISIX with infra/gateway/{config,apisix}.yaml in front of stand-in
+# core and content (the API) and a stand-in web (the website) and checks what the gateway
 # must do: routing of both sites, live updates, limits, headers and failover. Needs Docker. Run from the repo root:
 #   bash infra/gateway/test/check-gateway.sh
 # CI runs it on every change under infra/gateway/.
@@ -11,7 +11,7 @@ NODE_IMAGE=node:22-alpine
 CURL_IMAGE=curlimages/curl:8.11.1
 P="gwcheck-$$"
 G="http://$P-gateway:9080"
-COPIES="core web"
+COPIES="core content web"
 fails=0
 
 cleanup() {
@@ -42,24 +42,34 @@ check() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$2', got '$3'"; fails=$((fails + 1)); fi
 }
 
-# Wait for the gateway and the first healthy check of core and web.
+# Wait for the gateway and the first healthy check of core, content and web.
 W="X-I2HUB-Site: web"
 for _ in $(seq 1 30); do
-  [ "$(node_of "$G/api/x")" = "core" ] && [ "$(node_of -H "$W" "$G/")" = "web" ] && break
+  [ "$(node_of "$G/api/x")" = "core" ] && [ "$(node_of "$G/api/feed")" = "content" ] \
+    && [ "$(node_of -H "$W" "$G/")" = "web" ] && break
   sleep 2
 done
 
-# Routing: every API path reaches core.
-for path in /api/auth/me /api/feed /api/posts/p1 /api/me/post-stats /api/applications /media/verify /api/profile /health; do
+# Routing: the post side reaches content, everything else core.
+for path in /api/posts /api/posts/p1 /api/feed /api/feed/p1/comments /api/me/post-stats /api/applications \
+            /api/applications/a1 /api/documents/download /api/document-access/requests /api/nda/requests /api/media/x; do
+  check "$path goes to content" content "$(node_of "$G$path")"
+done
+for path in /api/auth/me /api/profile /api/orgs /api/notifications /api/messaging /api/platform/x /media/verify /health; do
   check "$path goes to core" core "$(node_of "$G$path")"
 done
+check "attachment upload goes to content"    content "$(node_of -X POST "$G/api/posts/p1/attachments")"
+check "picture upload goes to content"       content "$(node_of -X POST "$G/api/media/images")"
+check "resume upload goes to core"           core    "$(node_of -X POST "$G/api/profile/resume")"
+check "logo upload goes to core"             core    "$(node_of -X POST "$G/api/org/logo")"
 # The website host (the proxy marks it X-I2HUB-Site: web): every path to web,
 # even paths the API also has. The API host (marked "api") and calls from
 # inside the server (no mark) never reach web.
-for path in / /feed /profile/someone /api/health /health /socket.io/ /_next/static/x.js; do
+for path in / /feed /profile/someone /api/health /health /socket.io/ /_next/static/x.js /api/feed /api/posts/p1; do
   check "website $path goes to web" web "$(node_of -H "$W" "$G$path")"
 done
-check "API host goes to core"                core "$(node_of -H 'X-I2HUB-Site: api' "$G/api/feed")"
+check "API host: feed goes to content"       content "$(node_of -H 'X-I2HUB-Site: api' "$G/api/feed")"
+check "API host: profile goes to core"       core    "$(node_of -H 'X-I2HUB-Site: api' "$G/api/profile")"
 check "website: request over 2 MB refused"   413  "$(docker run --rm --network "$P" --entrypoint sh "$CURL_IMAGE" -c "head -c 3000000 /dev/zero > /tmp/b && curl -s -o /dev/null -w '%{http_code}' -H '$W' -X POST --data-binary @/tmp/b $G/feed")"
 
 check "live updates go to core"                              "core"                "$(spread '/socket.io/?EIO=4&transport=polling' 2 '-H Cookie:i2hub_did=device-a')"
@@ -90,6 +100,16 @@ check "core down: gateway answers 502/503"    502-or-503 "$down"
 docker start "$P-core" >/dev/null
 back=000; for _ in $(seq 1 20); do back="$(code "$G/api/auth/me")"; [ "$back" = 200 ] && break; sleep 2; done
 check "core back: traffic flows again"        200 "$back"
+
+# Content down: the post side answers 502/503, sign-in and profiles keep working.
+docker stop "$P-content" >/dev/null
+cdown="$(code "$G/api/feed")"
+case "$cdown" in 502|503) cdown=502-or-503 ;; esac
+check "content down: feed answers 502/503"    502-or-503 "$cdown"
+check "content down: core still answers"       200 "$(code "$G/api/auth/me")"
+docker start "$P-content" >/dev/null
+cback=000; for _ in $(seq 1 20); do cback="$(code "$G/api/feed")"; [ "$cback" = 200 ] && break; sleep 2; done
+check "content back: feed flows again"         200 "$cback"
 
 # Website down: the API keeps working, the website answers 502/503; back, it flows.
 docker stop "$P-web" >/dev/null

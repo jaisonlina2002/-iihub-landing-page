@@ -62,8 +62,8 @@ feature" in the pull request. In short:
 - Backend: `backend` (NestJS + Prisma + Redis). Web:
   `frontend/web` (Next.js); `frontend/shared` (code for web and the phone app);
   `frontend/mobile` (phone app, later). Servers: `infra/` (compose, proxy, gateway, server
-  scripts). Containers: proxy, gateway, web, core (role `http`), async (role
-  `worker`), processor, clamav, postgres, mongo, redis; content and search later.
+  scripts). Containers: proxy, gateway, web, core and content (role `http`; the gateway splits the API paths), async (role
+  `worker`), processor, clamav, postgres, mongo, redis, nats, opensearch.
   One backend image; `APP_ROLE` (`backend/libs/common/app-role.ts`) picks the
   role, and every background worker must check `runsBackgroundWork()`.
 - Every folder people navigate into has a `README.md`: what the folder is for

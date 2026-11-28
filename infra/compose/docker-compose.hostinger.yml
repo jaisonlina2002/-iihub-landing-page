@@ -240,6 +240,7 @@ services:
       - no-new-privileges:true
     depends_on:
       - core
+      - content
     healthcheck:
       # The image has no curl or wget: check that the gateway port answers.
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9080' || exit 1"]
@@ -337,7 +338,7 @@ services:
         hard: 65536
     volumes:
       - /srv/i2hub/data/opensearch:/usr/share/opensearch/data
-    mem_limit: 3g
+    mem_limit: 2g
     cpus: "1.0"
     healthcheck:
       # No credentials on this command line: the secret scan reads curl -u as a
@@ -366,6 +367,7 @@ services:
       # Mongo's small config folder: on the data disk too, not in an
       # anonymous Docker volume that a clean-up could remove.
       - /srv/i2hub/data/mongo-config:/data/configdb
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping')\" | grep -q ok"]
       interval: 10s
@@ -374,13 +376,29 @@ services:
     networks:
       - i2hub-net
 
-  # core: the whole API (sign-in, accounts, profiles, organisations, network,
-  # posts, feed, media, applications, wallet, live updates). Requests only; the
-  # background work runs in async. Add copies (core-2, ...) here and in
-  # infra/gateway/apisix.yaml when real traffic needs them.
+  # core: the API except the post side (sign-in, accounts, profiles,
+  # organisations, institutions, network, messaging, notifications, search,
+  # admin, live updates). Requests only; the background work runs in async.
+  # Add copies (core-2, ...) here and in infra/gateway/apisix.yaml when real
+  # traffic needs them.
   core:
     <<: *backend
     container_name: i2hub-core
+    environment:
+      <<: *backend-env
+      APP_ROLE: http
+    networks:
+      i2hub-net: {}
+      media-net: {}
+      search-net: {}
+
+  # content: the post side of the API (posts, drafts, attachments, feed, likes,
+  # comments, applications, documents and NDAs, wallet, picture uploads). The
+  # same image and role as core; the gateway sends those paths here, so heavy
+  # post and feed traffic cannot slow sign-in and profiles. Requests only.
+  content:
+    <<: *backend
+    container_name: i2hub-content
     environment:
       <<: *backend-env
       APP_ROLE: http
@@ -450,6 +468,7 @@ services:
       API_URL: http://gateway:9080
     depends_on:
       - core
+      - content
     mem_limit: 768m
     networks:
       - i2hub-net

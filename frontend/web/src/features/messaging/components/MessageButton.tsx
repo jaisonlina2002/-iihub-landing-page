@@ -230,11 +230,11 @@ function NewMessageSheet({
             placeholder={isRequest ? 'Say who you are and what you’d like help with, in a few lines.' : 'Write a message…'}
             className="w-full resize-none rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2.5 text-[15px] leading-6 text-ink outline-none focus:border-primary focus:bg-white"
           />
-          <p className="mt-1 text-right text-[11px] tabular-nums text-muted">
+          <p className="mt-1 text-right text-xs tabular-nums text-muted">
             {body.length}/{max}
           </p>
         </div>
-        <p className="text-[11px] leading-4 text-muted">
+        <p className="text-xs leading-4 text-muted">
           Only {name} sees your messages. We don’t use them for ads.{' '}
           <Link href="/privacy" className="font-semibold text-primary underline">
             Privacy

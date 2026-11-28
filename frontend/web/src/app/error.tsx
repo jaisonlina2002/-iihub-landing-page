@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { SITE_NAME } from '@/shared/utils/site';
 
 const FOCUS =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const BUTTON = `inline-flex min-h-[48px] items-center justify-center whitespace-nowrap rounded-xl px-6 text-sm font-semibold transition-colors duration-200 ${FOCUS}`;
 
 /**
@@ -29,7 +29,7 @@ export default function AppError({
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-5 py-16 text-center">
-        <p className="font-heading text-5xl font-extrabold tracking-tight text-indigo-600">Oops</p>
+        <p className="font-heading text-5xl font-extrabold tracking-tight text-primary">Oops</p>
         <h1 className="mt-4 font-heading text-2xl font-bold tracking-tight sm:text-3xl">
           This page could not load
         </h1>
@@ -41,7 +41,7 @@ export default function AppError({
           <button
             type="button"
             onClick={reset}
-            className={`${BUTTON} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`}
+            className={`${BUTTON} bg-primary text-white shadow-lg shadow-primary/25 hover:bg-primary-hover`}
           >
             Try again
           </button>

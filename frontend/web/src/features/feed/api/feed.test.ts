@@ -6,6 +6,8 @@ import {
   feedTags,
   parseFeedCounts,
   FEED_DOMAIN_IDS,
+  attachmentImageUrl,
+  attachmentSrcSet,
   type FeedPost,
 } from './feed';
 
@@ -359,5 +361,14 @@ describe('account=mine: the own-feed client', () => {
       get.mockResolvedValueOnce({ data: { posts: [{ id: 'nope' }], nextCursor: null } });
       await expect(fetchMyFeed(20)).resolves.toEqual({ status: 'unknown' });
     });
+  });
+});
+
+describe('attachment display images', () => {
+  it('asks for a 480 or 960 WebP on the feed host, not the original file', () => {
+    expect(attachmentImageUrl('p1', 'a1', 480)).toContain('/api/feed/p1/attachments/a1/image?width=480');
+    expect(attachmentImageUrl('p1', 'a1', 960)).toContain('/api/feed/p1/attachments/a1/image?width=960');
+    expect(attachmentSrcSet('p1', 'a1')).toContain('480w');
+    expect(attachmentSrcSet('p1', 'a1')).toContain('960w');
   });
 });

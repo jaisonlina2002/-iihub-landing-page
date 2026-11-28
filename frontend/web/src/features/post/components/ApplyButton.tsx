@@ -35,7 +35,7 @@ const PILL_LABEL: Record<ApplicationStatus, string> = {
 };
 
 const button =
-  'inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl bg-[#3525cd] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -182,7 +182,7 @@ function ApplyDialog({
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               placeholder="Why you, in a few lines."
             />
-            <div className="mt-1 text-right text-xs tabular-nums text-slate-400">{note.length} / 2000</div>
+            <div className="mt-1 text-right text-xs tabular-nums text-muted">{note.length} / 2000</div>
 
             {error ? (
               <p role="alert" className="mt-2 text-sm font-medium text-rose-700">{error}</p>

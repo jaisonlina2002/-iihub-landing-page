@@ -738,7 +738,7 @@ export default function NetworkPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-6 sm:px-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-4 py-6 sm:px-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-5">
         <aside className={`${CARD} p-3 lg:sticky lg:top-24`}>
           <h1 id="network-heading" className="px-2 pb-2 pt-1 text-base font-semibold text-ink">
             My network
@@ -747,7 +747,7 @@ export default function NetworkPage() {
             role="tablist"
             aria-label="Manage my network"
             aria-orientation="vertical"
-            className="no-scrollbar flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible"
+            className="no-scrollbar flex gap-1 overflow-x-auto snap-x [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] lg:snap-none lg:[mask-image:none] lg:flex-col lg:overflow-visible"
             onKeyDown={(event) => {
               // The ARIA tabs pattern: arrows (either axis) move between tabs, Home and End jump to the ends.
               const at = TABS.findIndex(([value]) => value === tab);
@@ -781,7 +781,7 @@ export default function NetworkPage() {
                   aria-controls="network-panel"
                   tabIndex={selected ? 0 : -1}
                   onClick={() => setTab(value)}
-                  className={`flex min-h-[40px] shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors ${FOCUS} ${
+                  className={`flex min-h-[40px] shrink-0 snap-start cursor-pointer items-center touch:min-h-11 gap-2.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors ${FOCUS} ${
                     selected ? 'bg-primary-soft font-semibold text-primary' : 'font-medium text-muted hover:bg-surface-muted hover:text-ink'
                   }`}
                 >

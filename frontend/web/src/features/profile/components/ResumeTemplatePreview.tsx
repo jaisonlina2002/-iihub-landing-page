@@ -40,7 +40,7 @@ export default function ResumeTemplatePreview({ id, className = "" }: { id: Resu
         </div>
         <div className="flex flex-1 flex-col gap-1.5 p-2.5">
           <div className="h-[5px] w-4/5 rounded-full bg-[#1E1B4B]" />
-          <div className="h-[3px] w-3/5 rounded-full bg-[#4f46e5]" />
+          <div className="h-[3px] w-3/5 rounded-full bg-primary" />
           <div className="mt-1 h-[3px] w-6 rounded-full bg-[#FF9933]" />
           <div className={`${bar} w-full`} />
           <div className={`${bar} w-5/6`} />
@@ -61,13 +61,13 @@ export default function ResumeTemplatePreview({ id, className = "" }: { id: Resu
       <div className="h-[2px] bg-[#FF9933]" />
       <div className="flex flex-col gap-1.5 p-2.5">
         <div className="flex items-center gap-1">
-          <div className="h-2.5 w-[2px] bg-[#4f46e5]" />
+          <div className="h-2.5 w-[2px] bg-primary" />
           <div className="h-[3px] w-8 rounded-full bg-[#1E1B4B]" />
         </div>
         <div className={`${bar} w-full`} />
         <div className={`${bar} w-4/5`} />
         <div className="mt-1 flex items-center gap-1">
-          <div className="h-2.5 w-[2px] bg-[#4f46e5]" />
+          <div className="h-2.5 w-[2px] bg-primary" />
           <div className="h-[3px] w-10 rounded-full bg-[#1E1B4B]" />
         </div>
         <div className={`${bar} w-full`} />

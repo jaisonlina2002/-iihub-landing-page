@@ -64,7 +64,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
   return (
     <div className="space-y-5">
       <fieldset>
-        <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Who can see your profile</legend>
+        <legend className="mb-2 text-xs font-bold uppercase tracking-[0.08em] text-muted">Who can see your profile</legend>
         <div className="grid gap-3 sm:grid-cols-3">
           {VISIBILITY_OPTIONS.map((option) => {
             const selected = values.visibility === option.value;

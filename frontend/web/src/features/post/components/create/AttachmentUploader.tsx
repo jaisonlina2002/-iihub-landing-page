@@ -99,7 +99,7 @@ function FileThumb({ item, postId }: { item: Item; postId: string | null }) {
   const src = preview ?? (picture && item.attachment && postId ? attachmentUrl(postId, item.attachment.id) : null);
   if (picture && src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" data-testid="upload-thumb" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
+    return <img loading="lazy" decoding="async" src={src} alt="" data-testid="upload-thumb" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
   }
   const ext = (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() || "FILE";
   return (
@@ -313,7 +313,7 @@ export default function AttachmentUploader({
   return (
     <section aria-labelledby="attachments-heading" className="space-y-2">
       {compact ? (
-        <h2 id="attachments-heading" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+        <h2 id="attachments-heading" className="text-xs font-bold uppercase tracking-wide text-slate-500">
           Attachments
         </h2>
       ) : (
@@ -439,7 +439,7 @@ export default function AttachmentUploader({
                     type="button"
                     onClick={() => void remove(item.id)}
                     aria-label={`Remove ${item.name}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-lg leading-none text-slate-400 hover:bg-slate-200 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-lg leading-none text-muted hover:bg-slate-200 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                   >
                     ×
                   </button>

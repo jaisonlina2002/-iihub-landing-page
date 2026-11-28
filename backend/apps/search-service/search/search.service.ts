@@ -14,12 +14,8 @@ import { searchAlias } from '../index/search-indices';
 import { SearchPrivacyService } from './search-privacy.service';
 
 export const SEARCH_MIN_CHARS = 2;
-/** Post titles are matched with pg_trgm, which has nothing to look up below three characters. */
+/** Post titles/FTS are matched with pg_trgm/tsvector; minimum 3 characters. */
 const POST_SEARCH_MIN_CHARS = 3;
-/** How many of the newest posts step 1 reads before giving up and asking the trigram index. */
-const POST_SEARCH_WINDOW = 20000;
-/** Extra candidates step 1 keeps so blocked authors removed afterwards do not shrink the page. */
-const POST_SEARCH_BLOCK_SLACK = 20;
 export const SEARCH_MAX_CHARS = 80;
 export const SEARCH_MAX_PAGE = 20;
 export const SUGGEST_PER_KIND = 3;
@@ -54,6 +50,20 @@ export function likePattern(raw: string): Pattern {
   if (text.length > SEARCH_MAX_CHARS) throw new BadRequestException(`Search is limited to ${SEARCH_MAX_CHARS} characters.`);
   const escaped = escapeLike(text);
   return { like: `%${escaped}%`, prefix: `${escaped}%`, text };
+}
+
+/**
+ * Builds a safe PostgreSQL tsquery string with :* prefix matching on the last term
+ * so typeahead prefixes (e.g. "buil" -> "building") match via GIN.
+ */
+export function buildPrefixTsQuery(text: string): string | null {
+  const tokens = text
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return null;
+  return tokens.map((t, i) => (i === tokens.length - 1 ? `${t}:*` : t)).join(' & ');
 }
 
 const SEP = '\u0001';
@@ -204,9 +214,11 @@ export class SearchService {
       page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
       await this.cacheSet(key, page);
     }
-    if (kind === 'people') return { ...page, items: await this.privacy.recheckPeople(viewerId, page.items) };
-    if (kind === 'orgs') return { ...page, items: await this.privacy.recheckOrgs(page.items) };
-    return { ...page, items: await this.privacy.recheckPosts(viewerId, page.items) };
+    let items: Record<string, unknown>[];
+    if (kind === 'people') items = await this.privacy.recheckPeople(viewerId, page.items);
+    else if (kind === 'orgs') items = await this.privacy.recheckOrgs(page.items);
+    else items = await this.privacy.recheckPosts(viewerId, page.items);
+    return { ...page, items };
   }
 
   private searchPostgres(viewerId: string | null, p: Pattern, kind: SearchKind, filters: SearchFilters, cursor: string | undefined, take: number) {
@@ -285,6 +297,7 @@ export class SearchService {
       avatarUrl: asString(s.avatarUrl),
       location: asString(s.location),
       personas: asStringArray(s.personas),
+      verified: s.verified === true,
     };
   }
 
@@ -443,13 +456,17 @@ export class SearchService {
     cursor: string | null | undefined,
     take: number,
   ): Promise<Page<Record<string, unknown>>> {
-    const c = decode(cursor, 3);
-    if (c && (!/^[0-3]$/.test(c[0]!) || !UUID.test(c[2]!))) throw invalid();
+    const c = decode(cursor, 5);
+    if (c && (!/^[0-3]$/.test(c[0]!) || !/^-?\d+$/.test(c[1]!) || !/^-?\d+$/.test(c[2]!) || !UUID.test(c[4]!))) {
+      throw invalid();
+    }
     const handle = p.text.replace(/^@+/, '') || p.text;
     const handleLike = `%${escapeLike(handle)}%`;
     const handlePrefix = `${escapeLike(handle)}%`;
-    const fuzzy = handle.length >= 4 ? Prisma.sql`OR u.username % ${handle}` : Prisma.empty;
-    const after = c ? Prisma.sql`AND (t.rank, t.lname, t.user_id) > (${Number(c[0])}::int, ${c[1]!}, ${c[2]!}::uuid)` : Prisma.empty;
+    const fuzzy = handle.length >= 4 ? Prisma.sql`OR lower(u.username) % ${handle}` : Prisma.empty;
+    const after = c
+      ? Prisma.sql`AND (t.rank, -t.proximity, -t.sim_bucket, t.lname, t.user_id) > (${Number(c[0])}::int, ${-Number(c[1])}::int, ${-Number(c[2])}::int, ${c[3]!}, ${c[4]!}::uuid)`
+      : Prisma.empty;
 
     const part = (value?: string) => {
       const v = value?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS);
@@ -459,12 +476,12 @@ export class SearchService {
     const org = part(filters.org);
     const city = part(filters.city);
     const schoolSql = school
-      ? Prisma.sql`AND EXISTS (SELECT 1 FROM user_education e WHERE e.user_id = u.user_id AND lower(e.institution_name) LIKE ${school})`
+      ? Prisma.sql`AND EXISTS (SELECT 1 FROM user_education e WHERE e.user_id = u.user_id AND lower(f_unaccent(e.institution_name)) LIKE lower(f_unaccent(${school})))`
       : Prisma.empty;
     const orgSql = org
-      ? Prisma.sql`AND EXISTS (SELECT 1 FROM user_employment e WHERE e.user_id = u.user_id AND lower(e.organisation_name) LIKE ${org})`
+      ? Prisma.sql`AND EXISTS (SELECT 1 FROM user_employment e WHERE e.user_id = u.user_id AND lower(f_unaccent(e.organisation_name)) LIKE lower(f_unaccent(${org})))`
       : Prisma.empty;
-    const citySql = city ? Prisma.sql`AND lower(coalesce(u.location, '')) LIKE ${city}` : Prisma.empty;
+    const citySql = city ? Prisma.sql`AND lower(f_unaccent(coalesce(u.location, ''))) LIKE lower(f_unaccent(${city}))` : Prisma.empty;
     const selfSql = viewerId ? Prisma.sql`AND u.user_id <> ${viewerId}::uuid` : Prisma.empty;
     const blockSql = viewerId
       ? Prisma.sql`AND NOT EXISTS (
@@ -479,36 +496,108 @@ export class SearchService {
       : Prisma.empty;
     // Query rule: minors match name only. For signed-in viewers, do not match username for minors/unknown age.
     const usernameMatch = viewerId === null
-      ? Prisma.sql`OR u.username LIKE ${handleLike} ${fuzzy}`
-      : Prisma.sql`OR (u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND (u.username LIKE ${handleLike} ${fuzzy}))`;
+      ? Prisma.sql`OR lower(u.username) LIKE ${handleLike} ${fuzzy}`
+      : Prisma.sql`OR (u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND (lower(u.username) LIKE ${handleLike} ${fuzzy}))`;
     const rankUsername = viewerId === null
-      ? Prisma.sql`OR u.username LIKE ${handlePrefix}`
-      : Prisma.sql`OR (u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND u.username LIKE ${handlePrefix})`;
+      ? Prisma.sql`OR lower(u.username) LIKE ${handlePrefix}`
+      : Prisma.sql`OR (u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND lower(u.username) LIKE ${handlePrefix})`;
     const rankUsernameEq = viewerId === null
-      ? Prisma.sql`u.username = ${handle}`
-      : Prisma.sql`(u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND u.username = ${handle})`;
+      ? Prisma.sql`lower(u.username) = ${handle}`
+      : Prisma.sql`(u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND lower(u.username) = ${handle})`;
+
+    // Network proximity CTEs (bounded, reused from suggestions.query.ts). Never applied to minors.
+    const proximityCtes = viewerId
+      ? Prisma.sql`
+        me AS (
+          SELECT user_id, institution_id,
+                 NULLIF(lower(f_unaccent(btrim(split_part(coalesce(location, ''), ',', 1)))), '') AS city
+          FROM users WHERE user_id = ${viewerId}::uuid
+        ),
+        my_schools AS (
+          SELECT institution_id FROM me WHERE institution_id IS NOT NULL
+          UNION
+          SELECT institution_id FROM user_education WHERE user_id = ${viewerId}::uuid AND institution_id IS NOT NULL
+        ),
+        my_orgs AS (
+          SELECT organization_id FROM user_employment WHERE user_id = ${viewerId}::uuid AND organization_id IS NOT NULL
+        ),
+        friends AS (
+          SELECT CASE WHEN requester_id = ${viewerId}::uuid THEN addressee_id ELSE requester_id END AS other_id
+          FROM user_connections
+          WHERE status = 'accepted' AND (requester_id = ${viewerId}::uuid OR addressee_id = ${viewerId}::uuid)
+          LIMIT 500
+        ),`
+      : Prisma.empty;
+
+    const proximityExpr = viewerId
+      ? Prisma.sql`CASE
+          WHEN u.date_of_birth IS NULL OR u.date_of_birth > (CURRENT_DATE - INTERVAL '18 years') THEN 0
+          ELSE (
+            (CASE WHEN u.user_id IN (SELECT other_id FROM friends) THEN 400 ELSE 0 END) +
+            (CASE WHEN EXISTS (
+              SELECT 1 FROM user_connections mc
+               WHERE mc.status = 'accepted'
+                 AND ((mc.requester_id = u.user_id AND mc.addressee_id IN (SELECT other_id FROM friends))
+                   OR (mc.addressee_id = u.user_id AND mc.requester_id IN (SELECT other_id FROM friends)))
+            ) THEN 200 ELSE 0 END) +
+            (CASE WHEN (u.institution_id IN (SELECT institution_id FROM my_schools)
+                     OR EXISTS (SELECT 1 FROM user_education ue WHERE ue.user_id = u.user_id AND ue.institution_id IN (SELECT institution_id FROM my_schools))
+                     OR EXISTS (SELECT 1 FROM user_employment um WHERE um.user_id = u.user_id AND um.organization_id IN (SELECT organization_id FROM my_orgs)))
+                  THEN 100 ELSE 0 END) +
+            (CASE WHEN (SELECT city FROM me) IS NOT NULL
+                   AND NULLIF(lower(f_unaccent(btrim(split_part(coalesce(u.location, ''), ',', 1)))), '') = (SELECT city FROM me)
+                  THEN 30 ELSE 0 END)
+          )
+        END`
+      : Prisma.sql`0`;
 
     const rows = await this.prisma.$queryRaw<
-      { user_id: string; full_name: string; username: string; avatar_url: string | null; location: string | null; account_role: string[]; verification_badge: boolean; rank: number; lname: string }[]
+      {
+        user_id: string;
+        full_name: string;
+        username: string;
+        avatar_url: string | null;
+        location: string | null;
+        account_role: string[];
+        verification_badge: boolean;
+        rank: number;
+        proximity: number;
+        sim_bucket: number;
+        lname: string;
+      }[]
     >(Prisma.sql`
-      SELECT * FROM (
+      WITH ${proximityCtes}
+      candidates AS MATERIALIZED (
         SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
+               u.date_of_birth, u.institution_id,
                CASE WHEN ${rankUsernameEq} THEN 0
-                    WHEN lower(u.full_name) LIKE ${p.prefix} ${rankUsername} THEN 1
-                    WHEN lower(u.full_name) LIKE ${p.like} ${usernameMatch} THEN 2
+                    WHEN lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.prefix})) ${rankUsername} THEN 1
+                    WHEN lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.like})) ${usernameMatch} THEN 2
                     ELSE 3 END AS rank,
-               lower(u.full_name) AS lname
+               round(similarity(lower(f_unaccent(u.full_name)), lower(f_unaccent(${p.text}))) * 1000)::int AS sim_bucket,
+               lower(f_unaccent(u.full_name)) AS lname
         FROM users u
         WHERE u.deleted_at IS NULL AND u.account_type = 'individual' AND u.account_state = 'active'
           AND u.visibility = 'public' AND u.allow_alert_matching
           ${selfSql}
           ${signedOutMinorSql}
-          AND (lower(u.full_name) LIKE ${p.like} ${usernameMatch})
+          AND (lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.like})) ${usernameMatch})
           ${blockSql}
           ${schoolSql} ${orgSql} ${citySql}
-      ) t
+        ORDER BY rank ASC, sim_bucket DESC, lname ASC, u.user_id ASC
+        LIMIT 500
+      ),
+      ranked AS (
+        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
+               u.rank,
+               (${proximityExpr})::int AS proximity,
+               u.sim_bucket,
+               u.lname
+        FROM candidates u
+      )
+      SELECT * FROM ranked t
       WHERE true ${after}
-      ORDER BY t.rank, t.lname, t.user_id
+      ORDER BY t.rank ASC, t.proximity DESC, t.sim_bucket DESC, t.lname ASC, t.user_id ASC
       LIMIT ${take + 1}
     `);
     const items = rows.slice(0, take);
@@ -521,10 +610,9 @@ export class SearchService {
         avatarUrl: r.avatar_url,
         location: r.location,
         personas: r.account_role,
-        // The work-email tick (public profiles only reach this list).
         verified: r.verification_badge,
       })),
-      nextCursor: rows.length > take && last ? encode([last.rank, last.lname, last.user_id]) : null,
+      nextCursor: rows.length > take && last ? encode([last.rank, last.proximity, last.sim_bucket, last.lname, last.user_id]) : null,
     };
   }
 
@@ -539,14 +627,18 @@ export class SearchService {
     >(Prisma.sql`
       SELECT * FROM (
         SELECT o.id, 'organization' AS kind, o.legal_name AS name, o.slug, o.logo_url, o.city, o.verified,
-               CASE WHEN lower(o.legal_name) LIKE ${p.prefix} THEN 0 ELSE 1 END AS rank, lower(o.legal_name) AS lname
+               CASE WHEN lower(f_unaccent(o.legal_name)) LIKE lower(f_unaccent(${p.prefix})) THEN 0 ELSE 1 END AS rank,
+               lower(f_unaccent(o.legal_name)) AS lname
           FROM organizations o
-         WHERE o.deleted_at IS NULL AND o.status = 'approved' AND o.slug IS NOT NULL AND lower(o.legal_name) LIKE ${p.like}
+         WHERE o.deleted_at IS NULL AND o.status = 'approved' AND o.slug IS NOT NULL
+           AND lower(f_unaccent(o.legal_name)) LIKE lower(f_unaccent(${p.like}))
         UNION ALL
         SELECT i.institution_id, 'institution', i.name, i.slug, i.logo_url, i.city, i.verified,
-               CASE WHEN lower(i.name) LIKE ${p.prefix} THEN 0 ELSE 1 END, lower(i.name)
+               CASE WHEN lower(f_unaccent(i.name)) LIKE lower(f_unaccent(${p.prefix})) THEN 0 ELSE 1 END,
+               lower(f_unaccent(i.name))
           FROM institutions i
-         WHERE i.deleted_at IS NULL AND i.status = 'approved' AND i.slug IS NOT NULL AND lower(i.name) LIKE ${p.like}
+         WHERE i.deleted_at IS NULL AND i.status = 'approved' AND i.slug IS NOT NULL
+           AND lower(f_unaccent(i.name)) LIKE lower(f_unaccent(${p.like}))
       ) t
       WHERE true ${after}
       ORDER BY t.rank, t.lname, t.id
@@ -563,43 +655,112 @@ export class SearchService {
   // --- posts -------------------------------------------------------------------
 
   private async postsPostgres(viewerId: string | null, p: Pattern, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
-    const c = decode(cursor, 2);
-    if (c && (Number.isNaN(Date.parse(c[0]!)) || !UUID.test(c[1]!))) throw invalid();
-    if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
-    const after = c ? Prisma.sql`AND (p.published_at, p.id) < (${new Date(c[0]!)}, ${c[1]!}::uuid)` : Prisma.empty;
-    type Row = { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null; author_username: string | null };
-    // Institution-only posts are found only by the people who may read them.
-    const visible = visiblePostSql(await viewerScope(this.prisma, viewerId), Prisma.sql);
-    const run = (candidates: Prisma.Sql) =>
-      this.prisma.$queryRaw<Row[]>(Prisma.sql`
-        WITH cand AS MATERIALIZED (${candidates})
-        SELECT p.id, p.post_type, p.title, left(p.body, 240) AS body, p.published_at,
-               a.full_name AS author_name, a.avatar_url AS author_avatar, a.username AS author_username
-          FROM cand
-          JOIN posts p ON p.id = cand.id
-          JOIN users a ON a.user_id = p.author_id
-         WHERE ${visible}${viewerId ? Prisma.sql` AND NOT EXISTS (
-           SELECT 1 FROM user_connections b
-            WHERE b.status = 'blocked'
-              AND ((b.requester_id = p.author_id AND b.addressee_id = ${viewerId}::uuid)
-                OR (b.requester_id = ${viewerId}::uuid AND b.addressee_id = p.author_id)))` : Prisma.empty}
-         ORDER BY p.published_at DESC, p.id DESC
-         LIMIT ${take + 1}
-      `);
-    let rows = await run(Prisma.sql`
-      SELECT w.id FROM (
-        SELECT p.id, p.title, p.published_at FROM posts p
-         WHERE p.status = 'published' AND p.deleted_at IS NULL ${after}
-         ORDER BY p.published_at DESC, p.id DESC
-         LIMIT ${POST_SEARCH_WINDOW}) w
-       WHERE lower(w.title) LIKE ${p.like}
-       ORDER BY w.published_at DESC, w.id DESC
-       LIMIT ${take + 1 + POST_SEARCH_BLOCK_SLACK}`);
-    if (rows.length < take + 1) {
-      rows = await run(Prisma.sql`
-        SELECT p.id FROM posts p
-         WHERE p.status = 'published' AND p.deleted_at IS NULL AND lower(p.title) LIKE ${p.like} ${after}`);
+    const c = decode(cursor, 4);
+    if (
+      c &&
+      (!/^-?\d+$/.test(c[0]!) ||
+        Number.isNaN(Date.parse(c[1]!)) ||
+        !UUID.test(c[2]!) ||
+        Number.isNaN(Date.parse(c[3]!)))
+    ) {
+      throw invalid();
     }
+    if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
+    const tsq = buildPrefixTsQuery(p.text);
+    if (!tsq) return { items: [], nextCursor: null };
+
+    const snap = c ? new Date(c[3]!) : new Date();
+    const after = c
+      ? Prisma.sql`AND (t.rank_bucket, t.published_at, t.id) < (${Number(c[0])}::int, ${new Date(c[1]!)}, ${c[2]!}::uuid)`
+      : Prisma.empty;
+    type Row = {
+      id: string;
+      post_type: string;
+      title: string | null;
+      body: string | null;
+      published_at: Date;
+      author_name: string;
+      author_avatar: string | null;
+      author_username: string | null;
+      rank_bucket: number;
+    };
+    const visible = visiblePostSql(await viewerScope(this.prisma, viewerId), Prisma.sql);
+    const blockSql = viewerId
+      ? Prisma.sql`AND NOT EXISTS (
+          SELECT 1 FROM user_connections b
+           WHERE b.status = 'blocked'
+             AND ((b.requester_id = p.author_id AND b.addressee_id = ${viewerId}::uuid)
+               OR (b.requester_id = ${viewerId}::uuid AND b.addressee_id = p.author_id)))`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+      WITH candidates AS MATERIALIZED (
+        (
+          SELECT p.id
+          FROM posts p
+          WHERE p.status = 'published'
+            AND p.deleted_at IS NULL
+            AND p.search_tsv @@ to_tsquery('iihub_english', ${tsq})
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+        UNION
+        (
+          SELECT p.id
+          FROM posts p
+          WHERE p.status = 'published'
+            AND p.deleted_at IS NULL
+            AND lower(f_unaccent(p.title)) LIKE lower(f_unaccent(${p.like}))
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+        UNION
+        (
+          SELECT p.id
+          FROM users a
+          JOIN posts p ON p.author_id = a.user_id
+          WHERE a.deleted_at IS NULL
+            AND a.account_state = 'active'
+            AND to_tsvector('iihub_simple', coalesce(a.full_name, '')) @@ to_tsquery('iihub_simple', ${tsq})
+            AND p.status = 'published'
+            AND p.deleted_at IS NULL
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+      ),
+      t AS (
+        SELECT p.id,
+               p.post_type,
+               p.title,
+               left(p.body, 240) AS body,
+               p.published_at,
+               a.full_name AS author_name,
+               a.avatar_url AS author_avatar,
+               a.username AS author_username,
+               round((
+                 ts_rank_cd(
+                   p.search_tsv || setweight(to_tsvector('iihub_simple', coalesce(a.full_name, '')), 'C'),
+                   to_tsquery('iihub_english', ${tsq})
+                 ) * 1.0
+                 + similarity(lower(f_unaccent(coalesce(p.title, ''))), lower(f_unaccent(${p.text}))) * 0.5
+                 + (1.0 / (1.0 + GREATEST(0.0, EXTRACT(EPOCH FROM (${snap}::timestamptz - p.published_at)) / 86400.0) / 30.0)) * 0.25
+                 + CASE WHEN a.verification_badge THEN 0.05 ELSE 0.0 END
+               ) * 1000)::int AS rank_bucket
+          FROM candidates c
+          JOIN posts p ON p.id = c.id
+          JOIN users a ON a.user_id = p.author_id
+         WHERE p.status = 'published'
+           AND p.deleted_at IS NULL
+           AND a.deleted_at IS NULL
+           AND a.account_state = 'active'
+           AND ${visible}
+           ${blockSql}
+      )
+      SELECT * FROM t
+      WHERE true ${after}
+      ORDER BY t.rank_bucket DESC, t.published_at DESC, t.id DESC
+      LIMIT ${take + 1}
+    `);
     const items = rows.slice(0, take);
     const last = items[items.length - 1];
     return {
@@ -611,7 +772,7 @@ export class SearchService {
         publishedAt: r.published_at,
         author: { displayName: r.author_name, avatarUrl: r.author_avatar, username: r.author_username },
       })),
-      nextCursor: rows.length > take && last ? encode([last.published_at.toISOString(), last.id]) : null,
+      nextCursor: rows.length > take && last ? encode([last.rank_bucket, last.published_at.toISOString(), last.id, snap.toISOString()]) : null,
     };
   }
 }

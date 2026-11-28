@@ -20,3 +20,5 @@ a link for unscanned files. `clean` remains the only state that is downloadable
 by a reader.
 
 _Keep this file current when you add, move or remove files here._
+
+Post attachment display images use `attachmentImageUrl` / `attachmentSrcSet` for cached 480/960 WebP cards; `attachmentUrl` stays the original download.

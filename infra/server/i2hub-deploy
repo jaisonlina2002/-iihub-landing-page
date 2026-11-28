@@ -135,7 +135,7 @@ wait_for() {  # name, then wget arguments (URL last)
   done
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
 }
-for svc in core async; do wait_for "$svc" http://localhost:4000/health; done
+for svc in core content async; do wait_for "$svc" http://localhost:4000/health; done
 # Containers without a web server of their own (nats, databases): Docker's
 # health check must say healthy, and nothing may be restarting.
 wait_docker_healthy() {

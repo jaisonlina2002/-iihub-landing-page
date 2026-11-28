@@ -84,7 +84,7 @@ export function SettingsRow({
 
 /** The small "Soon" tag for what is planned but not built. */
 export function SoonBadge() {
-  return <span className="inline-flex items-center rounded-full bg-[#dae2fd] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#5c647a]">Soon</span>;
+  return <span className="inline-flex items-center rounded-full bg-[#dae2fd] px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[#5c647a]">Soon</span>;
 }
 
 /** The white pill button the prototype uses on its tinted rows. */

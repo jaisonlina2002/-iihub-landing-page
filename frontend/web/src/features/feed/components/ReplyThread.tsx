@@ -49,8 +49,8 @@ export default function ReplyThread({
     if (composing) box.current?.focus();
   }, [composing]);
 
-  const small = compact ? "text-[11px]" : "text-xs";
-  const link = `cursor-pointer font-semibold text-[#3525cd] hover:underline disabled:opacity-60 ${small}`;
+  const small = compact ? "text-xs" : "text-xs";
+  const link = `cursor-pointer font-semibold text-primary hover:underline disabled:opacity-60 ${small}`;
 
   async function load(more = false) {
     setLoading(true);
@@ -152,7 +152,7 @@ export default function ReplyThread({
                       ) : null}
                     </span>
                   </div>
-                  <p className={`break-words whitespace-pre-line leading-5 text-[#464555] ${compact ? "text-[11px]" : "text-[13px]"}`}>{r.body}</p>
+                  <p className={`break-words whitespace-pre-line leading-5 text-[#464555] ${compact ? "text-xs" : "text-[13px]"}`}>{r.body}</p>
                   <button type="button" className={`self-start ${link}`} onClick={() => startReply(r.mine ? "yourself" : r.author.displayName)}>
                     Reply<span className="sr-only"> to {r.author.displayName}</span>
                   </button>
@@ -181,7 +181,7 @@ export default function ReplyThread({
             maxLength={COMMENT_MAX}
             rows={2}
             placeholder={`Reply to ${composing.to}…`}
-            className={`w-full resize-none rounded-lg bg-white p-2 text-[#0b1c30] outline-none ring-1 ring-[#E2E8F0] placeholder:text-[#565e74] focus:ring-2 focus:ring-[#4f46e5] ${compact ? "text-[11px]" : "text-[13px]"}`}
+            className={`w-full resize-none rounded-lg bg-white p-2 text-[#0b1c30] outline-none ring-1 ring-[#E2E8F0] placeholder:text-[#565e74] focus:ring-2 focus:ring-primary ${compact ? "text-xs" : "text-[13px]"}`}
           />
           <div className="flex items-center justify-end gap-2">
             <button
@@ -197,7 +197,7 @@ export default function ReplyThread({
             <button
               type="submit"
               disabled={sending || text.trim() === ""}
-              className={`cursor-pointer rounded-lg bg-[#3525cd] px-3 py-1 font-semibold text-white hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-50 ${small}`}
+              className={`cursor-pointer rounded-lg bg-primary px-3 py-1 font-semibold text-white hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-50 ${small}`}
             >
               {sending ? "Posting…" : "Post reply"}
             </button>

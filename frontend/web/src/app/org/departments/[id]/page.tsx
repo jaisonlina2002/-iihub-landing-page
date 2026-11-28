@@ -104,10 +104,10 @@ export default function DepartmentPage() {
               <section key={group.level ?? 'unset'} aria-label={group.level ? COURSE_LEVEL_NAMES[group.level] : 'Level not set'}>
                 <h3 className="flex items-baseline gap-2 text-sm font-bold uppercase tracking-wide text-slate-600">
                   {group.level ? COURSE_LEVEL_LABELS[group.level] : 'Level not set'}
-                  <span className="text-xs font-semibold normal-case text-slate-400">{courseCount(group.courses.length)}</span>
+                  <span className="text-xs font-semibold normal-case text-muted">{courseCount(group.courses.length)}</span>
                 </h3>
                 {group.courses.length === 0 ? (
-                  <p className="mt-1 text-sm text-slate-400">None yet.</p>
+                  <p className="mt-1 text-sm text-muted">None yet.</p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {group.courses.map((course) => (

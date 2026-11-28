@@ -6,6 +6,7 @@ How the system is built and why: system design, gateway, repository structure, d
 
 | Name | What it is |
 |---|---|
+| `admin-panel/` | Planning for the Platform Admin Panel: requirements, security, architecture. |
 | `media/` | How uploaded files and images are stored, checked and served. |
 | `apisix-gateway-plan.md` | I2HUB: Apache APISIX as the API Gateway |
 | `database-access-roles-plan.md` | Database access roles: plan (all data stores) 1. |

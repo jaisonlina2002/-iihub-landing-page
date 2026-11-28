@@ -190,6 +190,7 @@ export default function AppShell({
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
+        { key: 'create', label: 'Create post', icon: ICON.plus, href: '/create', current: onPage('/create'), smallScreenOnly: true },
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
         {
           key: 'applications',
@@ -253,7 +254,7 @@ export default function AppShell({
                   entry(
                     item,
                     `rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${focusOnDark} ${
-                      isActive(item) ? 'bg-[#4f46e5] text-white' : 'text-[#dad7ff] hover:text-white'
+                      isActive(item) ? 'bg-primary text-white' : 'text-[#dad7ff] hover:text-white'
                     }`,
                     false,
                   ),
@@ -277,7 +278,11 @@ export default function AppShell({
                   </span>
                 </Link>
               )}
-              {isOrg ? null : <PostButton tone="saffron" size="md" />}
+              {isOrg ? null : (
+                <div className="hidden sm:block">
+                  <PostButton tone="saffron" size="md" />
+                </div>
+              )}
               <MessagesMenu />
               <NotificationBell />
               <UserMenu

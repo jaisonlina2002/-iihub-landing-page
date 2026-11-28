@@ -29,7 +29,7 @@ function Row({ label, badge, children, actions }: { label: string; badge?: React
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200/80 py-3.5 last:border-b-0">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{label}</p>
+          <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted">{label}</p>
           {badge}
         </div>
         <div className="mt-1 break-words text-[16px] font-semibold leading-snug text-ink">{children}</div>
@@ -96,13 +96,13 @@ function NameRow({ fullName }: { fullName: string }) {
   if (!editing) {
     return (
       <Row label="Full name" actions={<button type="button" onClick={start} className={small}>Edit name</button>}>
-        {fullName || <span className="text-[#777587]">Not set</span>}
+        {fullName || <span className="text-muted">Not set</span>}
       </Row>
     );
   }
   return (
     <div className="border-b border-slate-200/80 py-3.5">
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Full name</p>
+      <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted">Full name</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -181,7 +181,7 @@ function DateOfBirthRow({ value }: { value: string }) {
           </button>
         }
       >
-        {saved ? longDate(saved) : <span className="text-[#777587]">Not added</span>}
+        {saved ? longDate(saved) : <span className="text-muted">Not added</span>}
         <span className="mt-1 block text-[13px] font-normal text-muted">
           Not shown on your profile.
         </span>
@@ -190,7 +190,7 @@ function DateOfBirthRow({ value }: { value: string }) {
   }
   return (
     <div className="border-b border-slate-200/80 py-3.5">
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Date of birth</p>
+      <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted">Date of birth</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -263,7 +263,7 @@ export default function AccountDetailsTiles({
             </>
           }
         >
-          {details.phone || <span className="text-[#777587]">Not added</span>}
+          {details.phone || <span className="text-muted">Not added</span>}
         </Row>
 
         {details.accountType === "individual" ? <DateOfBirthRow value={details.dateOfBirth} /> : null}

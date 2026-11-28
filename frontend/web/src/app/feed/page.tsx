@@ -243,9 +243,9 @@ const draftsView = tab === "drafts";
               <Link
                 href="/org/dashboard"
                 data-testid="org-dashboard-entry"
-                className="flex items-center gap-3 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="flex items-center gap-3 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-[#3525cd]">
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-primary">
                   <LayoutGrid className="h-5 w-5" strokeWidth={1.9} />
                 </span>
                 <span className="min-w-0">
@@ -275,13 +275,13 @@ const draftsView = tab === "drafts";
                 {/* Name, @username and place. The email is never shown on this card. */}
                 {fullName && name ? (
                   <span className="flex w-full min-w-0 items-center gap-1 text-[13px]" data-testid="profile-username">
-                    <AtSign className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <AtSign className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
                     <span className="min-w-0 flex-1 break-words font-medium text-[#464555]">{name}</span>
                   </span>
                 ) : null}
                 {/* Contact details saved inside the location (résumé autofill) are not shown. */}
                 <span className="flex w-full min-w-0 items-start gap-1 text-[13px]">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
                   {/* A long place wraps inside the card instead of running past its edge. */}
                   <span className="min-w-0 flex-1 break-words text-muted">{place || "Add your location"}</span>
                 </span>
@@ -397,7 +397,7 @@ const draftsView = tab === "drafts";
               )}
               <Link
                 href="/create"
-                className="block w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-xl bg-[#F0F3FF] border border-[#D5DEFF]/60 px-4 py-2.5 text-left text-[13px] text-[#777587] transition-colors hover:bg-[#e5eeff] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="block w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-xl bg-[#F0F3FF] border border-[#D5DEFF]/60 px-4 py-2.5 text-left text-[13px] text-muted transition-colors hover:bg-[#e5eeff] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Share an engineering project, thesis breakthrough, or open challenge...
               </Link>
@@ -465,10 +465,10 @@ const draftsView = tab === "drafts";
                     aria-selected={tab === "own"}
                     onClick={() => setTab(tab === "own" ? "all" : "own")}
                     data-testid="our-posts-pill"
-                    className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                    className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       tab === "own"
-                        ? "border-[#3525cd] bg-[#3525cd] text-white"
-                        : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
+                        ? "border-primary bg-primary text-white"
+                        : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-primary"
                     }`}
                   >
                     <FileText className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
@@ -516,8 +516,8 @@ const draftsView = tab === "drafts";
                         role="radio"
                         aria-checked={on}
                         onClick={() => setSortBy(value)}
-                        className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-semibold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
-                          on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-primary-soft"
+                        className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-semibold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+                          on ? "bg-primary text-white" : "text-[#464555] hover:bg-primary-soft"
                         }`}
                       >
                         {label}
@@ -615,7 +615,7 @@ const draftsView = tab === "drafts";
                     </div>
                     {feed.loadingMore ? <PostListSkeleton count={1} label="Loading more posts…" testId="feed-loading-more" /> : null}
                     {feed.posts.length >= feed.total && feed.total > 0 ? (
-                      <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-[#777587]" data-testid="feed-end">
+                      <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-muted" data-testid="feed-end">
                         <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />
                         You are all caught up
                         <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />
@@ -628,7 +628,7 @@ const draftsView = tab === "drafts";
                           onClick={feed.loadMore}
                           disabled={feed.loadingMore}
                           data-testid="feed-load-more"
-                          className="min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft disabled:cursor-not-allowed disabled:text-slate-400"
+                          className="min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft disabled:cursor-not-allowed disabled:text-muted"
                         >
                           {feed.loadingMore ? "Loading…" : `Load more (${feed.posts.length} of ${feed.total})`}
                         </button>
@@ -738,7 +738,7 @@ const draftsView = tab === "drafts";
             >
               View wallet
             </Link>
-            <p className="text-center text-xs text-slate-400">{topUp ? "You can top up from the wallet." : "Top up is coming soon."}</p>
+            <p className="text-center text-xs text-muted">{topUp ? "You can top up from the wallet." : "Top up is coming soon."}</p>
           </div>
 
           {/* Footer mini-links */}
@@ -746,7 +746,7 @@ const draftsView = tab === "drafts";
             <Link href="/privacy" className="transition-colors hover:text-primary">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link href="/terms" className="transition-colors hover:text-primary">Terms</Link>
-            <p className="mt-2 w-full text-xs text-[#777587]" suppressHydrationWarning>{copyrightLine()}. Dedicated to Indian students, colleges and enterprises.</p>
+            <p className="mt-2 w-full text-xs text-muted" suppressHydrationWarning>{copyrightLine()}. Dedicated to Indian students, colleges and enterprises.</p>
           </div>
         </aside>
       </div>

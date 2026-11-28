@@ -72,7 +72,7 @@ function panelTitle(panel: Panel, postType: string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-line-strong bg-white p-3.5 shadow-sm">
-      <h3 className="text-[11px] font-black uppercase tracking-wider text-muted">{title}</h3>
+      <h3 className="text-xs font-black uppercase tracking-wider text-muted">{title}</h3>
       <div className="mt-1.5">{children}</div>
     </section>
   );
@@ -179,7 +179,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
       {profile === null ? (
         // The person set their profile to private/custom: name and picture
         // stay (they published the post), the profile body does not.
-        <p className="rounded-xl border border-dashed border-line-strong bg-white p-3 text-xs italic text-[#777587]">
+        <p className="rounded-xl border border-dashed border-line-strong bg-white p-3 text-xs italic text-muted">
           This profile is private.
         </p>
       ) : (
@@ -264,7 +264,7 @@ function TeamList({ members, onOpen }: { members: TeamMember[]; onOpen: (index: 
               <span className="truncate text-sm font-semibold leading-5 text-ink">{member.name}</span>
               <span className={MEMBER_PILL}>{member.role}</span>
             </span>
-            <Glyph d={PATH.chevron} className="h-4 w-4 shrink-0 text-[#777587]" />
+            <Glyph d={PATH.chevron} className="h-4 w-4 shrink-0 text-muted" />
           </button>
         </li>
       ))}
@@ -299,7 +299,7 @@ function MemberProfile({ post, member }: { post: FeedPost; member: TeamMember })
       </p>
 
       <Section title="About">
-        <p className="text-sm italic text-[#777587]">
+        <p className="text-sm italic text-muted">
           This member&apos;s bio hasn&apos;t been shared — the project team lists them as {member.role}.
         </p>
       </Section>
@@ -370,7 +370,7 @@ export default function PostAuthorsDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close profile panel"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-all hover:bg-slate-200 hover:text-slate-600"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-all hover:bg-slate-200 hover:text-slate-600"
           >
             <Glyph d={PATH.close} className="h-4 w-4" />
           </button>

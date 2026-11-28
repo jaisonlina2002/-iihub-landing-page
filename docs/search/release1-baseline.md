@@ -6,7 +6,7 @@
 | Branch | `feature/search-release-1` |
 | Runtime fix | `269b289a` — repair stale read-model aliases on worker start |
 | Environment | Local Docker; separate DB `i2hub_bench`; `OPENSEARCH_INDEX_PREFIX=i2hub-bench`; one OpenSearch node (2.19.1, 1 GB heap, 3 GB container) shared with the dev stack |
-| Seed | Committed `scripts/search-benchmark-seed.sql`: 100,000 people, 10,000 organisations, 1,000,000 posts |
+| Seed | Synthetic 100k people / 10k orgs / 1M posts dataset (the 1M benchmark scripts were later dropped; search speed is watched on staging and production instead) |
 
 ## Scope
 
@@ -30,12 +30,12 @@ Duration: ~16 minutes for 1.11 M documents. Verified index counts: `i2hub-bench-
 
 ## HTTP latency / zero-result rate (2026-11-24)
 
-Command:
+Command (historical — the `search-benchmark*` scripts were later removed; search speed is watched on staging and production instead):
 
 ```
 BENCHMARK_BASE_URL=http://localhost:4101 \
 BENCHMARK_REQUESTS=30 BENCHMARK_CONCURRENCY=4 \
-node scripts/search-benchmark.mjs
+node search-benchmark.mjs
 ```
 
 Rate-limit buckets were reset immediately before the run. **0 errors and 0 zero-results on all four targets.**

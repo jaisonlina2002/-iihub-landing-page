@@ -63,6 +63,7 @@ const make = () => {
     attachmentsFor: jest.fn<(ids: string[]) => Promise<Map<string, never>>>(),
     listForFeed: jest.fn<(postId: string) => Promise<never[]>>(),
     downloadForFeed: jest.fn<(postId: string, attachmentId: string, viewerId: string) => Promise<unknown>>(),
+    displayForFeed: jest.fn<(postId: string, attachmentId: string, viewerId: string, width: number) => Promise<unknown>>(),
   };
   const engagement = {
     statsFor: jest.fn<(ids: string[]) => Promise<ReturnType<typeof emptyStats>>>(),
@@ -104,6 +105,7 @@ const make = () => {
     attachments.attachmentsFor.mockReset();
     attachments.listForFeed.mockReset();
     attachments.downloadForFeed.mockReset();
+    attachments.displayForFeed.mockReset();
     engagement.statsFor.mockReset();
     engagement.statsOne.mockReset();
     engagement.appliedPosts.mockReset();
@@ -484,5 +486,29 @@ describe('FeedService - the NDA gate (objective #5)', () => {
       bytes: 'x',
     });
     expect(g.attachments.downloadForFeed).toHaveBeenCalledWith(uuid(3), 'att-1', 'viewer-1');
+  });
+
+  it('a display image uses the same published/NDA checks and asks for the requested width', async () => {
+    g.prisma.post.findFirst.mockResolvedValue({
+      id: uuid(3),
+      postType: 'ug_stem_project',
+      accountType: 'individual',
+      accountId: 'author-1',
+      status: 'published',
+      deletedAt: null,
+      details: GATED_DETAILS,
+    } as never);
+    g.nda.unlocks.mockResolvedValue(false);
+    await expect(g.service.displayAttachmentImage('viewer-1', uuid(3), 'att-1', 480)).rejects.toThrow(
+      'behind an NDA',
+    );
+    expect(g.attachments.displayForFeed).not.toHaveBeenCalled();
+
+    g.nda.unlocks.mockResolvedValue(true);
+    g.attachments.displayForFeed.mockResolvedValue({ content: Buffer.from('x'), contentType: 'image/webp', sizeBytes: 1 });
+    await expect(g.service.displayAttachmentImage('viewer-1', uuid(3), 'att-1', 480)).resolves.toEqual({
+      content: Buffer.from('x'), contentType: 'image/webp', sizeBytes: 1,
+    });
+    expect(g.attachments.displayForFeed).toHaveBeenCalledWith(uuid(3), 'att-1', 'viewer-1', 480);
   });
 });

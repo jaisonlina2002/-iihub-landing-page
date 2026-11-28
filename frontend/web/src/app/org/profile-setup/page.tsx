@@ -205,7 +205,7 @@ const inputClass = fieldInput();
 const textareaClass = inputClass.replace('h-11', 'py-2.5');
 /** Same input, shown when its value did not pass the check. */
 const inputErrorClass =
-  'w-full rounded-xl border border-rose-400 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/30';
+  'w-full rounded-xl border border-rose-400 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-muted focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/30';
 const ghostButton =
   'h-10 rounded-xl border border-slate-300 bg-white px-4 sm:h-11 sm:px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-navy/25 disabled:opacity-50';
 const primaryButton =
@@ -279,7 +279,7 @@ function Field({
           {label}
         </label>
         {recommended ? (
-          <span className="ml-2 text-[11px] font-medium text-indigo-600">Recommended</span>
+          <span className="ml-2 text-xs font-medium text-indigo-600">Recommended</span>
         ) : null}
         {counter ? <span className="text-xs tabular-nums text-muted">{counter}</span> : null}
       </div>
@@ -636,7 +636,7 @@ export default function OrgProfileSetupPage() {
         {chips.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {chips.map((chip) => (
-              <span key={chip.text} className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-800">
+              <span key={chip.text} className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
                 <Icon name={chip.icon} className="h-3 w-3" />
                 {chip.text}
               </span>
@@ -647,7 +647,7 @@ export default function OrgProfileSetupPage() {
           <ul className="space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
             {links.map((link) => (
               <li key={link.text} className="flex items-center gap-2">
-                <Icon name={link.icon} className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <Icon name={link.icon} className="h-3.5 w-3.5 shrink-0 text-muted" />
                 <span className="truncate">{link.text}</span>
               </li>
             ))}
@@ -700,7 +700,7 @@ export default function OrgProfileSetupPage() {
                     >
                       <span aria-hidden="true">{item.done ? '✓' : '○'}</span>
                       <span className="flex-1">{item.label}</span>
-                      <Icon name="edit" className="h-3.5 w-3.5 text-slate-400 group-hover:text-indigo-600" />
+                      <Icon name="edit" className="h-3.5 w-3.5 text-muted group-hover:text-indigo-600" />
                     </button>
                   </li>
                 ))}
@@ -772,7 +772,7 @@ export default function OrgProfileSetupPage() {
                 >
                   <span
                     aria-hidden="true"
-                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${
                       current
                         ? 'bg-white/20 text-white'
                         : finished
@@ -957,7 +957,7 @@ export default function OrgProfileSetupPage() {
                         <div className="sm:col-span-2">
                           <p className={labelClass}>
                             Company size
-                            <span className="ml-2 text-[11px] font-medium text-indigo-600">Recommended</span>
+                            <span className="ml-2 text-xs font-medium text-indigo-600">Recommended</span>
                           </p>
                           <div id="sizeBand" tabIndex={-1} className="rounded-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30">
                             <SizeChips value={draft.sizeBand} onChange={(band) => set('sizeBand', band)} />

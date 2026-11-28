@@ -70,7 +70,7 @@ export default function BarPopover({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10 ${
+        className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10 touch:h-11 touch:w-11 ${
           open ? 'border-white/60 bg-white/20 text-white' : 'border-white/25'
         }`}
       >
@@ -83,7 +83,7 @@ export default function BarPopover({
           // pixel sizes, because Tailwind has no h-4.5.
           <span
             key={typeof badge === "string" || typeof badge === "number" ? badge : undefined}
-            className="badge-pop pointer-events-none absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff5d62] to-[#e5383b] px-[6px] text-[11px] font-bold leading-none tabular-nums text-white shadow-[0_2px_6px_rgba(229,56,59,0.45)] ring-2 ring-[#1E1B4B]"
+            className="badge-pop pointer-events-none absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff5d62] to-[#e5383b] px-[6px] text-xs font-bold leading-none tabular-nums text-white shadow-[0_2px_6px_rgba(229,56,59,0.45)] ring-2 ring-[#1E1B4B]"
           >
             {badge}
           </span>

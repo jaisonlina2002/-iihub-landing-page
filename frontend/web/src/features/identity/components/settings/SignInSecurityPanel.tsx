@@ -297,7 +297,7 @@ export function SignInSecurityPanel() {
                       <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
                         {session.device}
                         {session.current ? (
-                          <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+                          <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-primary">
                             This device
                           </span>
                         ) : null}
@@ -399,7 +399,7 @@ export function SignInSecurityPanel() {
                     </div>
                   </div>
                   {failed ? (
-                    <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-danger">
+                    <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-danger">
                       Failed
                     </span>
                   ) : (

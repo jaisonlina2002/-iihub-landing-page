@@ -140,14 +140,14 @@ export default function SettingsPage() {
             <div className="rounded-3xl border border-line bg-white p-2 shadow-card lg:p-5">
               <p className="hidden font-heading text-xl font-bold text-ink lg:block">Account Center</p>
               <p className="mt-0.5 hidden text-[13px] text-muted lg:block">Manage identity, privacy &amp; credentials</p>
-              <nav aria-label="Settings" className="no-scrollbar flex gap-1.5 overflow-x-auto lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible">
+              <nav aria-label="Settings" className="no-scrollbar flex gap-1.5 overflow-x-auto snap-x [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] lg:snap-none lg:[mask-image:none] lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible">
                 {NAV.map((item) => {
                   const on = active === item.id;
                   const danger = item.state === "danger";
-                  const className = `flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-[15px] lg:w-full font-semibold transition-colors ${
+                  const className = `flex shrink-0 snap-start items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-[15px] lg:w-full font-semibold transition-colors ${
                     on
                       ? danger ? "bg-rose-50 text-rose-700" : "bg-[#e5eeff] text-primary"
-                      : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-[#777587] hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
+                      : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-muted hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
                   }`;
                   const body = (
                     <>
@@ -191,7 +191,7 @@ export default function SettingsPage() {
               {topUp ? (
                 <Link href={topUp} className="rounded-full bg-[#dfe3ff] px-3.5 py-1.5 text-[13px] font-bold text-primary hover:bg-[#d3d7ff]">Top-up</Link>
               ) : (
-                <span className="text-[12px] font-medium text-[#777587]">Top up soon</span>
+                <span className="text-[12px] font-medium text-muted">Top up soon</span>
               )}
             </div>
           </aside>

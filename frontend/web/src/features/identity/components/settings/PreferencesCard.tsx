@@ -30,7 +30,7 @@ import { SettingsCard, SoonBadge } from "./SettingsCard";
  */
 
 const control =
-  "min-h-[44px] w-full cursor-pointer appearance-none rounded-xl border border-line bg-white pl-3 pr-9 text-[14px] font-semibold text-ink outline-none transition-colors hover:border-[#c3cff0] focus:border-primary focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:border-[#e4e9f7] disabled:bg-surface-muted disabled:text-[#777587]";
+  "min-h-[44px] w-full cursor-pointer appearance-none rounded-xl border border-line bg-white pl-3 pr-9 text-[14px] font-semibold text-ink outline-none transition-colors hover:border-[#c3cff0] focus:border-primary focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:border-[#e4e9f7] disabled:bg-surface-muted disabled:text-muted";
 
 const fieldLabel = "text-[12px] font-bold uppercase tracking-[0.08em] text-[#4a5570]";
 
@@ -77,7 +77,7 @@ function Select<T extends string>({
         </select>
         <ChevronDown
           aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#777587]"
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
           strokeWidth={2.2}
         />
       </div>
@@ -271,7 +271,7 @@ export default function PreferencesCard() {
               <CalendarClock className="h-5 w-5" strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#777587]">Preview</p>
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">Preview</p>
               <p aria-label="Preview" className="mt-0.5 text-[15px] font-semibold leading-snug text-ink">
                 Now: {sample ? formatDateTime(sample, preferences) : "—"}
               </p>
@@ -312,7 +312,7 @@ export default function PreferencesCard() {
                   <span aria-hidden="true" className="font-heading leading-none" style={{ fontSize: SPECIMEN[option.value] }}>
                     Aa
                   </span>
-                  <span aria-hidden="true" className="text-[11px] font-bold uppercase tracking-[0.08em]">
+                  <span aria-hidden="true" className="text-xs font-bold uppercase tracking-[0.08em]">
                     {option.label}
                   </span>
                 </button>

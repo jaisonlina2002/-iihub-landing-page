@@ -173,8 +173,8 @@ export function SecureAccountFlow({
                               <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink">
                                 <Smartphone className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
                                 <span className="truncate">{session.device}</span>
-                                {session.current ? <span className="text-[11px] font-bold uppercase text-muted">This device</span> : null}
-                                {suspectDevice ? <span className="text-[11px] font-bold uppercase text-danger">Not you?</span> : null}
+                                {session.current ? <span className="text-xs font-bold uppercase text-muted">This device</span> : null}
+                                {suspectDevice ? <span className="text-xs font-bold uppercase text-danger">Not you?</span> : null}
                               </span>
                               <button
                                 type="button"

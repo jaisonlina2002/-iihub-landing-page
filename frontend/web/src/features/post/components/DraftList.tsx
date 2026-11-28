@@ -137,10 +137,10 @@ export default function DraftList({
                   {label.charAt(0)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`truncate text-[11px] font-bold uppercase ${tone.split(' ')[0]}`}>{label}</p>
+                  <p className={`truncate text-xs font-bold uppercase ${tone.split(' ')[0]}`}>{label}</p>
                   <h2 className="truncate text-xs font-extrabold text-[#0F172A]">{d.title || 'Untitled draft'}</h2>
                 </div>
-                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 tabular-nums text-[11px] font-bold uppercase text-amber-700">
+                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 tabular-nums text-xs font-bold uppercase text-amber-700">
                   Draft
                 </span>
               </div>

@@ -77,7 +77,7 @@ function PasswordField({
           onClick={() => setShown((v) => !v)}
           aria-label={shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
           aria-pressed={shown}
-          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
         >
           {shown ? <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" /> : <Eye className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />}
         </button>
@@ -527,7 +527,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide text-indigo-700">
               AI READY
             </span>
           </div>

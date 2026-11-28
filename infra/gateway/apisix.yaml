@@ -5,14 +5,21 @@
 # whatever a client sent in it:
 #   - website (WEB_HOST, X-I2HUB-Site: web): every path goes to web (Next.js).
 #   - API (API_HOST, X-I2HUB-Site: api) and calls from inside the server (no
-#     header): every API path goes to core (the whole API, requests only).
+#     header): two backend containers answer requests:
+#       content  posts, drafts, attachments, feed, likes, comments,
+#                applications, documents and NDAs, wallet (/api/me), picture
+#                uploads (/api/media)
+#       core     everything else: sign-in, accounts, profiles, organisations,
+#                institutions, network, messaging, notifications, search, admin
+#     Both run the same code, so a path in the wrong group still works; the
+#     split is about capacity and isolation (heavy post and feed traffic
+#     cannot slow sign-in). Public paths never change.
 # The background work runs in async, which gets no traffic from here.
 #
-# More copies later: start core-2 (same definition in the compose file) and add
-# "core-2:4000": 1 under nodes in BOTH upstreams below. Round robin, health
-# checks, failover and sticky live updates are already set up for it.
-# Splitting content out later: add a content upstream and point the posts,
-# feed, media and applications paths at it. Public paths never change.
+# More copies later: start core-2 or content-2 (same definition in the compose
+# file) and add it under nodes of the matching upstream (core-2 in BOTH core
+# upstreams). Round robin, health checks, failover and sticky live updates are
+# already set up for it.
 #
 # Order: specific routes first (higher priority), the catch-all last.
 # APISIX reads this file only when its last line is #END.
@@ -54,6 +61,19 @@ upstreams:
     nodes:
       "core:4000": 1
     timeout: { connect: 5, send: 3600, read: 3600 }
+    checks: *checks
+
+  # The post side of the API (see the top of this file).
+  - id: content
+    name: content
+    type: roundrobin
+    scheme: http
+    pass_host: pass
+    nodes:
+      "content:4000": 1
+    timeout: { connect: 5, send: 60, read: 60 }
+    retries: 1
+    retry_timeout: 10
     checks: *checks
 
   # The website (Next.js). Checked by TCP every 5 s, not by loading a page:
@@ -103,6 +123,20 @@ routes:
       - /api/media/images
       - /api/profile/resume
       - /api/org/logo
+      # The content route's paths, so a website request on them stays here.
+      - /api/posts
+      - /api/posts/*
+      - /api/feed
+      - /api/feed/*
+      - /api/me
+      - /api/me/*
+      - /api/documents/*
+      - /api/document-access/*
+      - /api/nda/*
+      - /api/media/*
+      - /media/*
+      - /api/applications
+      - /api/applications/*
     vars:
       - ["http_x_i2hub_site", "==", "web"]
     priority: 100
@@ -119,11 +153,21 @@ routes:
     enable_websocket: true
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  # Split between content (post attachments, images) and core (resume, org logo).
   # (A new upload path must be added to the web route's list too.)
-  - id: uploads
+  - id: uploads-content
     uris:
       - /api/posts/:postId/attachments
       - /api/media/images
+    methods: [POST]
+    priority: 20
+    upstream_id: content
+    timeout: { connect: 5, send: 300, read: 300 }
+    plugins:
+      client-control: { max_body_size: 52428800 }
+
+  - id: uploads-core
+    uris:
       - /api/profile/resume
       - /api/org/logo
     methods: [POST]
@@ -138,6 +182,26 @@ routes:
     uri: /health
     priority: 10
     upstream_id: core
+
+  # The content paths (posts, feed and everything on them).
+  - id: content
+    uris:
+      - /api/posts
+      - /api/posts/*
+      - /api/feed
+      - /api/feed/*
+      - /api/me
+      - /api/me/*
+      - /api/documents/*
+      - /api/document-access/*
+      - /api/nda/*
+      - /api/media/*
+      - /api/applications
+      - /api/applications/*
+    priority: 5
+    upstream_id: content
+    plugins:
+      client-control: { max_body_size: 2097152 }
 
   # Everything else on the API host. Ordinary requests are capped at 2 MB.
   - id: core

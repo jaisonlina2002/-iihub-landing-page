@@ -69,10 +69,10 @@ export default function OpeningApplyButton({
         disabled={state.busy || state.applied}
         aria-pressed={state.applied}
         aria-label={state.applied ? "Applied" : "Apply"}
-        className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c3ceec] px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed ${
+        className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c3ceec] px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed ${
           state.applied
             ? "bg-[#F1F5F9] text-[#565e74] opacity-60"
-            : "bg-white text-[#0b1c30] hover:border-[#b8b3ff] hover:text-[#3525cd]"
+            : "bg-white text-[#0b1c30] hover:border-[#b8b3ff] hover:text-primary"
         }`}
       >
         {state.applied ? "Applied" : "Apply"}

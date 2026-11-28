@@ -35,7 +35,7 @@ const ACTIONS: Record<AccessRequestStatus, { decision: AccessDecision; label: st
 };
 
 const TONE = {
-  primary: 'bg-[#3525cd] text-white hover:bg-[#4338CA]',
+  primary: 'bg-primary text-white hover:bg-[#4338CA]',
   quiet: 'bg-[#F1F5F9] text-[#0b1c30] hover:bg-[#E2E8F0]',
   danger: 'bg-rose-50 text-rose-700 hover:bg-rose-100',
 } as const;
@@ -143,7 +143,7 @@ function NdaRequestsSection() {
             aria-selected={tab === t.status}
             onClick={() => setTab(t.status)}
             className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
-              tab === t.status ? 'bg-[#3525cd]/10 text-[#3525cd]' : 'text-[#565e74] hover:bg-slate-50'
+              tab === t.status ? 'bg-primary/10 text-primary' : 'text-[#565e74] hover:bg-slate-50'
             }`}
           >
             {t.label}
@@ -173,7 +173,7 @@ function NdaRequestsSection() {
               <li key={item.id} className="flex flex-wrap items-center gap-3 py-3.5" data-testid={`nda-${item.id}`}>
                 {item.signer.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.signer.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                  <img loading="lazy" decoding="async" src={item.signer.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                 ) : (
                   <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-xs font-bold text-white">
                     {item.signer.displayName.trim().slice(0, 2).toUpperCase() || '·'}
@@ -193,7 +193,7 @@ function NdaRequestsSection() {
                     {item.signature ? <span className="text-[#565e74]"> as “{item.signature}”</span> : null}
                   </p>
                   <p className="truncate text-xs text-[#565e74]">
-                    <Link href={`/post/${item.post.id}`} className="font-semibold text-[#3525cd] hover:underline">
+                    <Link href={`/post/${item.post.id}`} className="font-semibold text-primary hover:underline">
                       {item.post.title ?? 'your post'}
                     </Link>{' '}
                     · {formatDateTime(item.decidedAt ?? item.createdAt)}
@@ -226,7 +226,7 @@ function NdaRequestsSection() {
             <button
               type="button"
               onClick={() => void more()}
-              className="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold text-[#3525cd] hover:bg-[#3525cd]/5 disabled:opacity-60"
+              className="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-60"
             >
               Show more
             </button>
@@ -333,7 +333,7 @@ export default function DocumentRequestsPage() {
                 aria-selected={tab === t.status}
                 onClick={() => setTab(t.status)}
                 className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
-                  tab === t.status ? 'bg-[#3525cd]/10 text-[#3525cd]' : 'text-[#565e74] hover:bg-slate-50'
+                  tab === t.status ? 'bg-primary/10 text-primary' : 'text-[#565e74] hover:bg-slate-50'
                 }`}
               >
                 {t.label}
@@ -363,7 +363,7 @@ export default function DocumentRequestsPage() {
                   <li key={item.id} className="flex flex-wrap items-center gap-3 py-3.5" data-testid={`request-${item.id}`}>
                     {item.requester.avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.requester.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                      <img loading="lazy" decoding="async" src={item.requester.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                     ) : (
                       <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-xs font-bold text-white">
                         {item.requester.displayName.trim().slice(0, 2).toUpperCase() || '·'}
@@ -383,7 +383,7 @@ export default function DocumentRequestsPage() {
                       </p>
                       <p className="truncate text-xs text-[#565e74]">
                         on{' '}
-                        <Link href={`/post/${item.post.id}`} className="font-semibold text-[#3525cd] hover:underline">
+                        <Link href={`/post/${item.post.id}`} className="font-semibold text-primary hover:underline">
                           {item.post.title ?? 'your post'}
                         </Link>{' '}
                         · {formatDateTime(item.decidedAt ?? item.createdAt)}
@@ -417,7 +417,7 @@ export default function DocumentRequestsPage() {
                   type="button"
                   onClick={() => void more()}
                   disabled={loadingMore}
-                  className="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold text-[#3525cd] hover:bg-[#3525cd]/5 disabled:opacity-60"
+                  className="cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-60"
                 >
                   {loadingMore ? 'Loading…' : 'Show more'}
                 </button>

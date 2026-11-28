@@ -292,7 +292,7 @@ def main():
     pr_base = ENV.get('PR_BASE', '')
 
     if ENV.get('FULL', '').lower() == 'true':
-        write_plan('started by hand with full=true', 'full', 'full', True)
+        write_plan('started by hand with full=true', 'full', 'full', True, dbcheck=True)
 
     all_runs = passed_runs()
     if event != 'pull_request':

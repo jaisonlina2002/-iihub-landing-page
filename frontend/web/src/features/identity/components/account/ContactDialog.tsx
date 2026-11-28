@@ -105,7 +105,7 @@ export default function ContactDialog({
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base font-extrabold text-[#0F172A]">{title}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="cursor-pointer rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="cursor-pointer rounded-full p-1.5 text-muted hover:bg-slate-100 hover:text-slate-700">
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -159,7 +159,7 @@ export default function ContactDialog({
             </div>
             {error ? <p role="alert" className="text-sm font-medium text-rose-600">{error}</p> : null}
             <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={send} disabled={busy || wait > 0} className="cursor-pointer text-xs font-bold text-indigo-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">
+              <button type="button" onClick={send} disabled={busy || wait > 0} className="cursor-pointer text-xs font-bold text-indigo-600 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline">
                 {wait > 0 ? `Resend code in ${wait}s` : "Resend code"}
               </button>
               <div className="flex gap-2">

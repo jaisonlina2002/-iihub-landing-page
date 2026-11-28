@@ -4,6 +4,7 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 
+import { httpRequestOf } from '../../../../libs/common/http-request.util';
 import type { AuthenticatedRequest, SessionPrincipal } from './session.types';
 
 export const IS_PUBLIC_KEY = 'isPublic';
@@ -39,11 +40,11 @@ export const BackgroundRequest = () => SetMetadata(IS_BACKGROUND_REQUEST_KEY, tr
 /** The session SessionGuard validated for this request. */
 export const CurrentSession = createParamDecorator(
   (_data: unknown, context: ExecutionContext): SessionPrincipal =>
-    context.switchToHttp().getRequest<AuthenticatedRequest>().auth,
+    httpRequestOf<AuthenticatedRequest>(context).auth,
 );
 
 /** The session if present; null for anonymous access on @OptionalAuth routes. */
 export const OptionalSession = createParamDecorator(
   (_data: unknown, context: ExecutionContext): SessionPrincipal | null =>
-    context.switchToHttp().getRequest<AuthenticatedRequest>().auth ?? null,
+    httpRequestOf<AuthenticatedRequest>(context)?.auth ?? null,
 );

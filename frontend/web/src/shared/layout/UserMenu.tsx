@@ -125,7 +125,7 @@ export default function UserMenu({
             {items.map((item, index) => {
               const body = (
                 <>
-                  <Glyph d={item.icon} className="h-4 w-4 shrink-0 text-slate-400" />
+                  <Glyph d={item.icon} className="h-4 w-4 shrink-0 text-muted" />
                   <span className="flex-1">{item.label}</span>
                   {item.hint ? <span className="text-xs font-semibold text-slate-500">{item.hint}</span> : null}
                 </>
@@ -155,7 +155,7 @@ export default function UserMenu({
 
           <div className="border-t border-slate-100 py-1">
             <button type="button" onClick={choose(signOut)} className={rowClass}>
-              <Glyph d={ICON.logout} className="h-4 w-4 shrink-0 text-slate-400" />
+              <Glyph d={ICON.logout} className="h-4 w-4 shrink-0 text-muted" />
               Sign out
             </button>
           </div>

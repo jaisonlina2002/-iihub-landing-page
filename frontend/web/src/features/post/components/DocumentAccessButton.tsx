@@ -89,7 +89,7 @@ export default function DocumentAccessButton({
     body = error ? null : <span className="text-xs text-[#565e74]">Checking access…</span>;
   } else if (status.isManager || status.access === "open") {
     body = (
-      <a href={attachmentUrl(postId, attachmentId)} className={`${ACTION} bg-[#e5eeff] text-[#3525cd] hover:bg-[#d7e2ff]`}>
+      <a href={attachmentUrl(postId, attachmentId)} className={`${ACTION} bg-[#e5eeff] text-primary hover:bg-[#d7e2ff]`}>
         Download<span className="sr-only"> {fileName}</span>
       </a>
     );
@@ -101,13 +101,13 @@ export default function DocumentAccessButton({
     if (!request || ((request.status === "rejected" || request.status === "revoked") && canAskAgain)) {
       body = (
         <div className="flex flex-col items-end gap-1 text-right">
-          <button type="button" disabled={busy} onClick={() => void ask()} className={`${ACTION} bg-[#3525cd] text-white hover:bg-[#4338CA]`}>
+          <button type="button" disabled={busy} onClick={() => void ask()} className={`${ACTION} bg-primary text-white hover:bg-[#4338CA]`}>
             {busy ? "Sending…" : request ? "Ask again" : "Request access"}
             <span className="sr-only"> to {fileName}</span>
           </button>
-          <span className="max-w-[16rem] text-[11px] leading-4 text-[#565e74]">
+          <span className="max-w-[16rem] text-xs leading-4 text-[#565e74]">
             The owner will see your name and @username. If approved, a PDF you download carries your @username.{" "}
-            <Link href="/privacy" className="font-semibold text-[#3525cd] hover:underline">
+            <Link href="/privacy" className="font-semibold text-primary hover:underline">
               Privacy
             </Link>
           </span>
@@ -115,7 +115,7 @@ export default function DocumentAccessButton({
       );
     } else if (request.status === "pending") {
       body = (
-        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
           Requested · waiting for the owner
         </span>
       );
@@ -128,7 +128,7 @@ export default function DocumentAccessButton({
       );
     } else {
       body = (
-        <span className="text-right text-[11px] font-medium text-rose-700">
+        <span className="text-right text-xs font-medium text-rose-700">
           {request.status === "revoked" ? "Access withdrawn" : "Request declined"}
           {againAt ? ` · ask again after ${formatDateTime(againAt.toISOString())}` : ""}
         </span>
@@ -140,7 +140,7 @@ export default function DocumentAccessButton({
     <div className="flex flex-col items-end gap-1" data-testid={`document-access-${attachmentId}`}>
       {body}
       {error ? (
-        <span role="alert" className="max-w-[16rem] text-right text-[11px] font-medium text-rose-700">
+        <span role="alert" className="max-w-[16rem] text-right text-xs font-medium text-rose-700">
           {error}
         </span>
       ) : null}

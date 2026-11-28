@@ -276,6 +276,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/page/:kind/:slug': 'session',
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
+  'GET /api/feed/:postId/attachments/:attachmentId/image': 'session',
   'POST /api/feed/:postId/like': 'session',
   // Apply to a job or internship opening (opening type and "not your own post" checked in the service).
   'POST /api/feed/:postId/apply': 'session',

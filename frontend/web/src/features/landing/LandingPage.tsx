@@ -316,7 +316,7 @@ function Growth() {
           ))}
         </div>
 
-        <ul className="mx-auto mt-8 grid max-w-4xl gap-8 md:grid-cols-[1fr_2fr_7fr] md:gap-6">
+        <ul className="mx-auto mt-8 grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-[1fr_2fr_7fr] md:gap-6">
           {THREE_E.map((e) => (
             <li key={e.name} className="lp-reveal">
               <p className="font-heading text-4xl font-extrabold text-slate-900">
@@ -458,7 +458,7 @@ function Footer() {
     <footer className="bg-slate-900">
       <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-[#FF9933] via-white/60 to-[#128807]" />
       <div
-        className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between`}
+        className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between`}
       >
         <div className="space-y-1">
           <p>

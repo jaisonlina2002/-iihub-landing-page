@@ -232,7 +232,7 @@ export default function StepSkills({
               <div className="space-y-3">
                 {skillGroups.map((group) => (
                   <div key={group.domain}>
-                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       {group.domain}
                     </p>
                     <div className="flex flex-wrap gap-1.5">

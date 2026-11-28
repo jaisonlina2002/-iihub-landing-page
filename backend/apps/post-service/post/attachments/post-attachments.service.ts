@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 
+import sharp from 'sharp';
+
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -82,6 +85,18 @@ export interface AttachmentDownload {
   sizeBytes: number;
   content: Readable;
 }
+
+/** A resized, display-only copy of a clean image attachment. */
+export interface AttachmentDisplayImage {
+  content: Buffer;
+  contentType: 'image/webp';
+  sizeBytes: number;
+}
+
+/** The two widths the feed asks for; anything else is refused. */
+export const ATTACHMENT_DISPLAY_WIDTHS = [480, 960] as const;
+export type AttachmentDisplayWidth = (typeof ATTACHMENT_DISPLAY_WIDTHS)[number];
+const DISPLAY_TYPE = /^image\/(png|jpe?g|webp)$/i;
 
 interface AttachmentRow {
   id: string;
@@ -275,6 +290,51 @@ export class PostAttachmentsService {
     const file = await this.readClean(row);
     await this.logDownload(viewerUserId, row);
     return file;
+  }
+
+  /**
+   * A small WebP for inline display, with the SAME reader checks as
+   * `downloadForFeed` (post scope, scan clean, on_request approval). The
+   * original is still the only thing the download and full-size viewer get.
+   * The bytes are never cached on disk: a row's access can change at any time.
+   */
+  async displayForFeed(
+    postId: string,
+    attachmentId: string,
+    viewerUserId: string,
+    width: number,
+  ): Promise<AttachmentDisplayImage> {
+    if (!(ATTACHMENT_DISPLAY_WIDTHS as readonly number[]).includes(width)) {
+      throw new BadRequestException('Image width must be 480 or 960.');
+    }
+    const row = await this.prisma.postAttachment.findFirst({
+      where: { id: attachmentId, postId },
+      include: { post: { select: { id: true, accountType: true, accountId: true } } },
+    });
+    if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    if (row.access === 'on_request') {
+      const isManager = await this.access.canManage(viewerUserId, row.post);
+      if (!mayDownloadDirectly(row.access, isManager)) {
+        throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.REQUEST_REQUIRED);
+      }
+    }
+    if (!DISPLAY_TYPE.test(row.contentType)) {
+      throw new BadRequestException('This file cannot be displayed as a picture.');
+    }
+    const file = await this.readClean(row);
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.content) chunks.push(Buffer.from(chunk));
+    try {
+      const content = await sharp(Buffer.concat(chunks))
+        .rotate()
+        .resize({ width, withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+      return { content, contentType: 'image/webp', sizeBytes: content.length };
+    } catch (error) {
+      this.logger.error(`Resizing attachment ${row.id} failed: ${(error as Error).message}`);
+      throw new ServiceUnavailableException('This picture cannot be displayed right now.');
+    }
   }
 
   /** One audit row per file actually handed out (after every check passed). */

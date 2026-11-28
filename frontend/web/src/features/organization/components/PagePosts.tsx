@@ -178,7 +178,7 @@ export function PageOpenings({ kind, slug, manage }: { kind: OrgKind; slug: stri
             <li key={post.id} className="flex items-start justify-between gap-3 py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-indigo-700">
                     {postTypeLabel(post.postType)}
                   </span>
                   <h3 className="break-words text-sm font-bold text-slate-900">{post.title?.trim() || 'Untitled opening'}</h3>

@@ -4,7 +4,8 @@ import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { isMinor } from '../index/search-documents';
 import { profileView } from '../../profile-service/people/profile-access';
-import { canViewPublished, viewerScope } from '../../feed-service/posts/post-visibility';
+import { NdaService } from '../../post-service/post/nda/nda.service';
+import { canViewPublished, isNdaGated, viewerScope } from '../../feed-service/posts/post-visibility';
 
 type PersonHit = Record<string, unknown>;
 type PostHit = Record<string, unknown>;
@@ -12,7 +13,10 @@ type OrgHit = Record<string, unknown>;
 
 @Injectable()
 export class SearchPrivacyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly nda: NdaService,
+  ) {}
 
   async recheckPeople(viewerId: string | null, hits: PersonHit[]): Promise<PersonHit[]> {
     if (hits.length === 0) return [];
@@ -33,6 +37,7 @@ export class SearchPrivacyService {
         visibility: true,
         visibilityAudience: true,
         visibilityPeople: true,
+        verificationBadge: true,
         deletedAt: true,
         dateOfBirth: true,
         employment: { orderBy: [{ endYear: 'desc' }, { startYear: 'desc' }], take: 1, select: { title: true, organisationName: true } },
@@ -71,6 +76,7 @@ export class SearchPrivacyService {
           location: null,
           personas: [],
           headline,
+          verified: false,
         });
         continue;
       }
@@ -104,6 +110,7 @@ export class SearchPrivacyService {
           location: null,
           personas: [],
           headline,
+          verified: false,
         });
         continue;
       }
@@ -116,6 +123,7 @@ export class SearchPrivacyService {
         location: user.location,
         personas: user.accountRole,
         headline,
+        verified: user.verificationBadge,
       });
     }
     return out;
@@ -127,12 +135,29 @@ export class SearchPrivacyService {
     if (ids.length === 0) return [];
     const posts = await this.prisma.post.findMany({
       where: { id: { in: ids } },
-      select: { id: true, status: true, deletedAt: true, authorId: true, accountType: true, accountId: true, audience: true },
+      select: {
+        id: true,
+        postType: true,
+        details: true,
+        body: true,
+        status: true,
+        deletedAt: true,
+        authorId: true,
+        accountType: true,
+        accountId: true,
+        audience: true,
+      },
     });
     const byId = new Map(posts.map((p) => [p.id, p]));
     const authorIds = Array.from(new Set(posts.map((p) => p.authorId)));
     const blocked = viewerId ? await this.blockedSet(viewerId, authorIds) : new Set<string>();
     const scope = await viewerScope(this.prisma, viewerId ?? null);
+
+    const gatedRows = posts.filter((p) => isNdaGated(p.postType, p.details));
+    const ndaStates =
+      viewerId && gatedRows.length > 0
+        ? await this.nda.statesFor(viewerId, gatedRows)
+        : new Map<string, string>();
 
     const out: PostHit[] = [];
     for (const hit of hits) {
@@ -140,9 +165,13 @@ export class SearchPrivacyService {
       if (!post) continue;
       if (!canViewPublished(scope, post)) continue;
       if (viewerId && blocked.has(post.authorId)) continue;
-      // Signed-out: canViewPublished currently returns true for published/not deleted; but posts
-      // in signed-out search should still be public feed posts. The index only has published posts.
-      out.push(hit);
+      const gated = isNdaGated(post.postType, post.details);
+      const state = ndaStates.get(post.id) ?? 'none';
+      const locked = gated && (!viewerId || (state !== 'approved' && state !== 'owner'));
+      const excerpt = locked
+        ? null
+        : (hit.excerpt ?? (typeof post.body === 'string' ? post.body.slice(0, 240) : null));
+      out.push({ ...hit, excerpt });
     }
     return out;
   }

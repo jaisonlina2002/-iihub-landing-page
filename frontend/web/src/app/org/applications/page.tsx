@@ -179,7 +179,7 @@ function ApplicationRow({
               <span className="text-xs text-slate-500">Resume removed by the applicant</span>
             )}
             {application.applicantUsername ? (
-              <span className="text-xs text-slate-400">@{application.applicantUsername}</span>
+              <span className="text-xs text-muted">@{application.applicantUsername}</span>
             ) : null}
           </div>
         </div>

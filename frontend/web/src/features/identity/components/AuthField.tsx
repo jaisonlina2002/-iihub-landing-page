@@ -111,7 +111,7 @@ export function Field({
           onBlur={onBlur}
           className={[
             'w-full rounded-xl border bg-slate-50/60 px-4 py-3 text-base text-slate-900 sm:text-sm',
-            'shadow-sm transition-all duration-150 placeholder:text-slate-400',
+            'shadow-sm transition-all duration-150 placeholder:text-muted',
             'focus:bg-white focus:outline-none focus:ring-4',
             // The `+91` span sits over the control, so this side needs the
             // room to keep the typed digits clear of it. `pl` outranks `px`
@@ -302,7 +302,7 @@ export function StrengthMeter({ password }: { password: string }) {
             <li
               key={rule.key}
               className={`flex items-center gap-1 transition-colors ${
-                rule.ok ? 'text-emerald-600' : 'text-slate-400'
+                rule.ok ? 'text-emerald-600' : 'text-muted'
               }`}
             >
               <span>{rule.ok ? '✓' : '○'}</span>

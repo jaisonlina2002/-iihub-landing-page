@@ -57,7 +57,7 @@ export default function ConversationList({
                     {item.other.name}
                   </span>
                   {item.lastMessageAt ? (
-                    <time dateTime={item.lastMessageAt} className="shrink-0 text-[11px] tabular-nums text-muted">
+                    <time dateTime={item.lastMessageAt} className="shrink-0 text-xs tabular-nums text-muted">
                       {shortTime(item.lastMessageAt)}
                     </time>
                   ) : null}
@@ -72,7 +72,7 @@ export default function ConversationList({
                   {item.unread > 0 ? (
                     <span
                       aria-label={`${item.unread} unread`}
-                      className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold tabular-nums text-white"
+                      className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold tabular-nums text-white"
                     >
                       {item.unread > 99 ? '99+' : item.unread}
                     </span>

@@ -174,7 +174,7 @@ export default function AnnouncementBanner() {
             type="button"
             onClick={() => void settle(current, true)}
             disabled={busy}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#3525cd] shadow-sm hover:bg-white/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/50 disabled:opacity-60"
+            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-primary shadow-sm hover:bg-white/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/50 disabled:opacity-60"
           >
             View announcement
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

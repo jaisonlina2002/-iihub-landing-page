@@ -11,6 +11,10 @@ export interface PostImage {
   fileName: string;
   /** A post picture's own display link (media host); attachments have none and use the attachments endpoint. */
   src?: string;
+  /** Responsive display sizes for the picture in the post. */
+  srcSet?: string;
+  /** The picture's rendered width, so the browser picks the right srcSet entry. */
+  sizes?: string;
   /** Larger size for the full-size viewer, when there is one. */
   fullSrc?: string;
   /** Alt text the author wrote, read by screen readers. */
@@ -45,9 +49,22 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
  * The images are served by the attachments endpoint, which only ever returns a
  * file whose virus scan has passed and which the reader may see.
  */
-export default function PostImages({ postId, images, title }: { postId: string; images: PostImage[]; title?: string | null }) {
+export default function PostImages({
+  postId,
+  images,
+  title,
+  priority = false,
+}: {
+  postId: string;
+  images: PostImage[];
+  title?: string | null;
+  priority?: boolean;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   const [slide, setSlide] = useState(0);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const [retryCount, setRetryCount] = useState<Record<string, number>>({});
   const swipeFrom = useRef<number | null>(null);
   if (images.length === 0) return null;
   const label = (index: number) =>
@@ -55,24 +72,53 @@ export default function PostImages({ postId, images, title }: { postId: string; 
 
   if (images.length === 1) {
     const image = images[0]!;
+    const isLoaded = Boolean(loaded[image.id]);
+    const isFailed = Boolean(failed[image.id]);
+    const retries = retryCount[image.id] ?? 0;
+    const imgSrc = retries > 0 ? `${srcOf(postId, image)}${srcOf(postId, image).includes("?") ? "&" : "?"}retry=${retries}` : srcOf(postId, image);
     return (
       <>
-        <button
-          type="button"
-          onClick={() => setOpen(0)}
-          data-testid="post-images"
-          aria-label={`View ${image.fileName} full size`}
-          className={`relative z-10 flex w-full cursor-zoom-in justify-center overflow-hidden rounded-xl bg-[#F1F5F9] ${FOCUS}`}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={srcOf(postId, image)}
-            alt={image.alt ? image.alt : title ? `${title}: ${altOf(image)}` : altOf(image)}
-            loading="lazy"
-            decoding="async"
-            className="block h-auto max-h-[min(75vh,720px)] w-auto max-w-full object-contain"
-          />
-        </button>
+        {isFailed ? (
+          <div
+            data-testid="post-images"
+            className="flex min-h-[140px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-center"
+          >
+            <p className="text-xs font-medium text-muted">Could not load picture.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFailed((prev) => ({ ...prev, [image.id]: false }));
+                setRetryCount((prev) => ({ ...prev, [image.id]: retries + 1 }));
+              }}
+              className="min-h-[36px] cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:bg-slate-50"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOpen(0)}
+            data-testid="post-images"
+            aria-label={`View ${image.fileName} full size`}
+            className={`relative z-10 flex w-full cursor-zoom-in justify-center overflow-hidden rounded-xl bg-[#F1F5F9] ${!isLoaded ? "min-h-[160px]" : ""} ${FOCUS}`}
+          >
+            {!isLoaded ? <span aria-hidden="true" className="absolute inset-0 animate-pulse bg-slate-200/70" /> : null}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imgSrc}
+              srcSet={image.srcSet}
+              sizes={image.sizes}
+              alt={image.alt ? image.alt : title ? `${title}: ${altOf(image)}` : altOf(image)}
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : "auto"}
+              decoding="async"
+              onLoad={() => setLoaded((prev) => ({ ...prev, [image.id]: true }))}
+              onError={() => setFailed((prev) => ({ ...prev, [image.id]: true }))}
+              className="relative block h-auto max-h-[min(75vh,720px)] w-auto max-w-full object-contain"
+            />
+          </button>
+        )}
         {open !== null ? <Lightbox postId={postId} images={images} start={open} onClose={() => setOpen(null)} /> : null}
       </>
     );
@@ -132,6 +178,8 @@ export default function PostImages({ postId, images, title }: { postId: string; 
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={srcOf(postId, image)}
+                  srcSet={image.srcSet}
+                  sizes={image.sizes}
                   alt={altOf(image)}
                   loading="lazy"
                   decoding="async"

@@ -304,7 +304,7 @@ export default function NotificationsPage() {
                       aria-label="Remove notification"
                       title="Remove"
                       onClick={() => void removeOne(notification)}
-                      className="absolute right-3 top-3 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
+                      className="absolute right-3 top-3 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
                     >
                       <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     </button>

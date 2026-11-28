@@ -130,7 +130,7 @@ export default function StudentDirectory({ onNotice }: { onNotice: (message: str
       <form
         role="search"
         aria-label="Filter students"
-        className="grid gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           setFilters((f) => ({ ...f, q: search.trim() }));
@@ -423,7 +423,7 @@ function DetailsForm({
         aria-describedby={`${idBase}-help`}
         className={field}
       />
-      <p id={`${idBase}-help`} className="text-[11px] text-slate-500">
+      <p id={`${idBase}-help`} className="text-xs text-slate-500">
         The academic year (1st to 4th) is worked out from this; academic years start in June.
       </p>
       {error ? (

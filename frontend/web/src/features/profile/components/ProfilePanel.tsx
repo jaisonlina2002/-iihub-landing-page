@@ -183,13 +183,13 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
             {/* Handle and location as their own rows, so both icons share one left edge. */}
             {user.username ? (
               <p className="flex items-center gap-1.5 text-xs">
-                <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                <AtSign className="h-3 w-3 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
                 <span className="truncate font-semibold text-slate-600">{user.username}</span>
               </p>
             ) : null}
             {user.location ? (
               <p className="flex items-center gap-1.5 text-xs">
-                <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                <MapPin className="h-3 w-3 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
                 <span className="truncate text-slate-600">{user.location.replace(/\s*,\s*/, ", ")}</span>
               </p>
             ) : null}
@@ -197,7 +197,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
 
           <div className="overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
             <div className="border-b border-slate-200/70 px-3 py-2">
-              <h4 className="font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
+              <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
             </div>
             {user.bio ? (
               <p className="whitespace-pre-line break-words px-3 py-2 text-xs leading-relaxed text-slate-600">{user.bio}</p>
@@ -228,7 +228,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                   <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                     <MetaIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                     {link.label}
-                    <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />
                   </a>
                 </li>
               );
@@ -337,7 +337,7 @@ function VisibilityPill({ section, isPublic }: { section: VisibilitySection; isP
       aria-label={`Show this section to other users`}
       title={isPublic ? "Shown to other users — click to hide" : "Hidden from other users — click to show"}
       onClick={() => setSectionPublic(section, !isPublic)}
-      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
         isPublic ? "bg-emerald-50 text-[#128807] hover:bg-emerald-100" : "bg-rose-50 text-[#93000a] hover:bg-rose-100"
       }`}
     >
@@ -532,13 +532,13 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
                 {username ? (
                   <p className="flex items-center gap-1.5 text-xs">
-                    <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <AtSign className="h-3 w-3 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
                     <span className="truncate font-semibold text-slate-600">{username}</span>
                   </p>
                 ) : null}
                 {me?.location ? (
                   <p className="flex items-center gap-1.5 text-xs">
-                    <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <MapPin className="h-3 w-3 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
                     {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
                     <span className="truncate text-slate-600">{me.location.replace(/\s*,\s*/, ", ")}</span>
                   </p>
@@ -563,7 +563,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
           {show("about") ? (
             <div className="overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-slate-200/70 px-3 py-2">
-                <h4 className="font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
+                <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {isOwner ? <VisibilityPill section="about" isPublic={visibility.about} /> : null}
                   <EditSectionButton section="about" label="Edit about me" />
@@ -714,7 +714,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                     <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Contact className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       LinkedIn
-                      <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                      <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />
                     </a>
                   </li>
                 ) : null}
@@ -723,7 +723,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                     <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Globe className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       Website
-                      <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                      <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />
                     </a>
                   </li>
                 ) : null}

@@ -37,7 +37,7 @@ function strengthLabel(percent: number): string {
   return 'Just getting started';
 }
 
-const SECTION_LABEL = 'tabular-nums text-[11px] font-bold uppercase tracking-widest text-indigo-600';
+const SECTION_LABEL = 'tabular-nums text-xs font-bold uppercase tracking-widest text-indigo-600';
 
 const PLACEHOLDER =
   'rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500';
@@ -126,7 +126,7 @@ export default function ProfilePreview({
       {/* ------------------------------------------------ cover */}
       <div className="relative h-24 shrink-0 bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500">
         <div className="flex items-center justify-between p-4">
-          <span className="flex items-center gap-2 rounded-full bg-white/90 py-1 pl-1.5 pr-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0F172A]">
+          <span className="flex items-center gap-2 rounded-full bg-white/90 py-1 pl-1.5 pr-3 text-xs font-bold uppercase tracking-[0.14em] text-[#0F172A]">
             <span className="flex items-center rounded-md bg-[#0F172A] px-1.5 py-0.5 text-xs font-black">
               <span className="text-[#FF9933]">I</span>
               <span className="text-white">2</span>
@@ -166,7 +166,7 @@ export default function ProfilePreview({
             {username ? `@${username}` : <span className="text-slate-500">@your.username</span>}
           </p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-muted" fill="currentColor" aria-hidden="true">
               <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
             </svg>
             <span className="truncate">

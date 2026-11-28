@@ -41,3 +41,5 @@ The feed lists a post's failed and infected files to its author only (never
 downloadable), so their own card says what to replace; readers never see them.
 
 _Keep this file current when you add, move or remove files here._
+
+`displayForFeed()` resizes a clean image to 480/960 WebP with the same access checks as download; originals are still served by the file route.

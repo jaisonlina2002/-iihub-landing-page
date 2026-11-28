@@ -101,10 +101,10 @@ export interface Look {
 }
 
 export const LOOKS: Record<string, Look> = {
-  ug_stem_project: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
+  ug_stem_project: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   pg_project: { avatar: "bg-[#1E1B4B] text-white", square: false, button: "primary", pill: { tone: "indigo", icon: "chip", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
   thesis: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
-  research_paper: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
+  research_paper: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
   startup_idea: { avatar: "bg-[#924f00]/20 text-[#924f00]", square: false, button: "brown", pill: { tone: "brown", icon: "users", text: (f, v) => (f("lookingFor") ? `Looking for: ${f("lookingFor")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   startup_venture: { avatar: "bg-[#924f00] text-white", square: false, button: "saffron", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
   problem_statement: { avatar: "bg-[#0F172A] text-white", square: true, button: "saffron", pill: { tone: "red", icon: "timer", text: (f, v) => (v.deadline ? `Closes ${v.deadline.value}${f("bounty") ? ` • Prize ₹${f("bounty").replace(/^₹\s*/, "")}` : ""}` : v.badge ?? "") } },
@@ -115,10 +115,10 @@ export const LOOKS: Record<string, Look> = {
   hackathon: { avatar: "bg-gradient-to-r from-[#1E1B4B] to-primary text-white", square: true, button: "primary", pill: { tone: "blue", text: (f, v) => (f("prize") ? `Prize pool: ${f("prize")}` : v.badge ? `Format: ${v.badge}` : "") } },
   challenge_competition: { avatar: "bg-[#0F172A] text-[#FF9933]", square: true, button: "saffron", pill: { tone: "amber", text: (f, v) => (f("reward") ? `Reward: ${f("reward")}` : v.badge ?? "") } },
   funding_opportunity: { avatar: "bg-[#128807] text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => [f("fundingType"), f("grantSize")].filter(Boolean).join(" • ") || (v.badge ?? "") } },
-  lab_resource: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "event", text: (_f, v) => (v.badge ? `Booking: ${v.badge}` : "") } },
+  lab_resource: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "blue", icon: "event", text: (_f, v) => (v.badge ? `Booking: ${v.badge}` : "") } },
 };
 
-export const FALLBACK_LOOK: Look = { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", text: (_f, v) => v.badge ?? "" } };
+export const FALLBACK_LOOK: Look = { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "blue", text: (_f, v) => v.badge ?? "" } };
 
 const SECONDS = { m: 60, h: 3600, d: 86400 } as const;
 
@@ -216,7 +216,7 @@ function PostText({ postId, excerpt, truncated }: { postId: string; excerpt: str
           aria-controls={id}
           disabled={loading}
           onClick={() => (expanded ? setExpanded(false) : void readMore())}
-          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 touch:inline-flex touch:min-h-11 touch:items-center"
         >
           {loading ? "Loading…" : expanded ? "Show less" : "Read more"}
         </button>
@@ -388,7 +388,7 @@ export default function PostCard({
     <article
       data-testid="feed-post"
       data-announcement={isAnnouncement ? "true" : undefined}
-      className={`relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card ${isAnnouncement ? "border-l-4 border-l-violet-500" : ""} transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25`}
+      className={`relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card ${isAnnouncement ? "border-l-4 border-l-violet-500" : ""} transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-primary/25`}
     >
       {isAnnouncement || post.audience === "institution" ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-violet-50 px-5 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800 sm:px-6">
@@ -597,7 +597,7 @@ export default function PostCard({
               type="button"
               aria-expanded={patentOpen}
               onClick={() => setPatentOpen((open) => !open)}
-              className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded text-[11px] leading-4 text-muted transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded text-xs leading-4 text-muted transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Glyph d={PATH.shield} className="h-3.5 w-3.5 shrink-0 text-rose-600/80" />
               <span className="shrink-0 font-semibold text-ink/80">Patent record</span>
@@ -636,7 +636,7 @@ export default function PostCard({
                 const now = index === view.steps!.current;
                 return (
                   <li key={name} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
-                    {index > 0 ? <ArrowRight className="h-3.5 w-3.5 text-[#777587]" strokeWidth={1.9} aria-hidden="true" /> : null}
+                    {index > 0 ? <ArrowRight className="h-3.5 w-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" /> : null}
                     {now ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-semibold text-white ${
@@ -646,7 +646,7 @@ export default function PostCard({
                         {name}
                       </span>
                     ) : (
-                      <span className="text-[#777587]">{name}</span>
+                      <span className="text-muted">{name}</span>
                     )}
                   </li>
                 );
@@ -710,13 +710,13 @@ export default function PostCard({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                 {stripFacts.map((item) => (
                   <div key={item.key} className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
+                    <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
                     <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-ink">{item.value}</dd>
                   </div>
                 ))}
                 {view.deadline ? (
                   <div className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{view.deadline.label}</dt>
+                    <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{view.deadline.label}</dt>
                     <dd className={`mt-0.5 text-[13px] font-semibold leading-5 ${view.deadline.past ? "text-[#ba1a1a]" : "text-ink"}`}>
                       {view.deadline.value}
                       {view.deadline.past ? " (closed)" : ""}
@@ -740,7 +740,7 @@ export default function PostCard({
           <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-4 sm:grid-cols-2">
             {remainingFacts.map((item) => (
               <div key={item.key} className="min-w-0">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
                 <dd className="mt-0.5 break-words whitespace-pre-line text-[13px] leading-5 text-ink">{item.value}</dd>
               </div>
             ))}
@@ -798,7 +798,7 @@ export default function PostCard({
             aria-pressed={likeState.liked}
             aria-label={likeState.liked ? `Liked, ${likeState.likes}` : `Like, ${likeState.likes}`}
             disabled={likeBusy}
-            className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer touch:min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 ${
               likeState.liked
                 ? "bg-[#fff1f2] text-[#e11d48] hover:bg-[#ffe4e6]"
                 : "text-[#565e74] hover:bg-[#e5eeff] hover:text-[#0b1c30]"

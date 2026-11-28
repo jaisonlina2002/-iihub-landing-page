@@ -97,9 +97,9 @@ export default function ResumeUploadStatus({
       <div aria-hidden="true" className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-indigo-100">
         <div className="resume-progress h-full w-2/5 rounded-full bg-indigo-600" />
       </div>
-      <ol aria-label="Steps" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold">
+      <ol aria-label="Steps" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">
         {STEPS.map((label, index) => (
-          <li key={label} aria-current={index === current ? "step" : undefined} className={index < current ? "text-emerald-700" : index === current ? "text-indigo-700" : "text-slate-400"}>
+          <li key={label} aria-current={index === current ? "step" : undefined} className={index < current ? "text-emerald-700" : index === current ? "text-indigo-700" : "text-muted"}>
             {index < current ? "✓ " : ""}{label}
           </li>
         ))}

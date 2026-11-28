@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { httpRequestOf } from '../../../../libs/common/http-request.util';
 import { IS_BACKGROUND_REQUEST_KEY, IS_OPTIONAL_AUTH_KEY, IS_PUBLIC_KEY } from './session.decorators';
 import { ACCESS_TOKEN_COOKIE, parseCookies } from './cookie.util';
 import { SessionExpiredException } from './session-expired.exception';
@@ -44,7 +45,7 @@ export class SessionGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const request = httpRequestOf<AuthenticatedRequest>(context);
     const [scheme, token] = (request.headers.authorization ?? '').split(' ');
     const bearer = scheme === 'Bearer' && token ? token : undefined;
     const cookie = parseCookies(request.headers.cookie)[ACCESS_TOKEN_COOKIE];
