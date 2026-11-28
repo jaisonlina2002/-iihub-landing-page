@@ -1,6 +1,6 @@
 ﻿import type { ApolloServerPlugin, GraphQLRequestListener } from '@apollo/server';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { GraphQLError } from 'graphql';
+import { getOperationAST, getVariableValues, GraphQLError } from 'graphql';
 import { fieldExtensionsEstimator, getComplexity, simpleEstimator } from 'graphql-query-complexity';
 
 import { RATE_LIMITS } from '../../../libs/rate-limit/rate-limit.constants';
@@ -81,6 +81,21 @@ export function createGraphqlSafetyPlugin(logger: Logger): ApolloServerPlugin {
       return {
         async didResolveOperation({ request, document, schema }) {
           opName = request.operationName ?? opName;
+          const operation = getOperationAST(document, request.operationName);
+          if (!operation) {
+            throw badRequest('GraphQL operation could not be resolved.', 'OPERATION_RESOLUTION_FAILURE');
+          }
+          const variableValues = getVariableValues(
+            schema,
+            operation.variableDefinitions ?? [],
+            request.variables ?? {},
+          );
+          if (variableValues.errors?.length) {
+            throw badRequest(
+              variableValues.errors.map((error) => error.message).join('\n'),
+              'BAD_USER_INPUT',
+            );
+          }
           const complexity = getComplexity({
             schema,
             operationName: request.operationName ?? undefined,

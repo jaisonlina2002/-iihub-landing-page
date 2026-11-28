@@ -104,6 +104,20 @@ try {
   assert.equal(suggestBody.errors, undefined);
   assert.ok(Array.isArray(suggestBody.data?.suggest?.people));
 
+  // Missing required variables are client errors, not internal server errors.
+  const missingSearchKind = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      operationName: 'SearchCatalog',
+      query: PERSISTED_QUERIES.SearchCatalog,
+      variables: { q: 'person' },
+    }),
+  });
+  assert.equal(missingSearchKind.status, 400);
+  const missingSearchKindBody = await missingSearchKind.json();
+  assert.equal(missingSearchKindBody.errors?.[0]?.extensions?.code, 'BAD_USER_INPUT');
+
   // 2. Unknown query returns 400 PERSISTED_QUERY_NOT_FOUND
   const blocked = await fetch(url, {
     method: 'POST',
