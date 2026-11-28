@@ -211,7 +211,9 @@ jobs:
         run: |
           set -euo pipefail
           start_db() {
-            local name="$1" image="$2" shift 2
+            local name="$1"
+            local image="$2"
+            shift 2
             docker rm -f "$name" >/dev/null 2>&1 || true
             docker run -d --name "$name" "$@" "$image" >/dev/null
           }
