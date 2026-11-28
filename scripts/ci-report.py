@@ -28,6 +28,7 @@ PARTS = [
     ]),
     ('Frontend', [
         ('fe_install', 'Install'), ('fe_audit', 'Dependency vulnerabilities'), ('fe_lint', 'Lint'),
+        ('fe_tsc', 'Type check'),
         ('fe_test', 'Tests'), ('fe_build', 'Build'),
     ]),
     ('Gateway', [('gateway', 'Gateway checks')]),
@@ -108,7 +109,7 @@ def migrate(lines):
 
 EXTRACT = {
     'be_test': jest, 'fe_test': jest, 'be_e2e': jest,
-    'be_tsc': typescript, 'be_lint': lint, 'fe_lint': lint,
+    'be_tsc': typescript, 'fe_tsc': typescript, 'be_lint': lint, 'fe_lint': lint,
     'be_audit': audit, 'fe_audit': audit, 'secrets': secrets,
     'be_build': build, 'fe_build': build, 'be_cov': coverage, 'be_migrate': migrate,
 }
@@ -117,7 +118,8 @@ HINT = {
     'be_test': 'Fix the failing tests (or the code they test) and push again.',
     'fe_test': 'Fix the failing tests (or the code they test) and push again.',
     'be_e2e': 'The API did not start or answer as expected; fix and push again.',
-    'be_tsc': 'Fix the type errors listed and push again.',
+    'be_tsc': 'Fix the type errors listed and push again (backend tests, e2e and build are skipped until it passes).',
+    'fe_tsc': 'Fix the type errors listed and push again (frontend tests and build are skipped until it passes).',
     'be_lint': 'Fix the lint findings listed (unused imports are the usual cause) and push again.',
     'fe_lint': 'Fix the lint findings listed and push again.',
     'be_audit': 'A production dependency has a high or critical vulnerability: upgrade it (npm audit shows the fix).',
