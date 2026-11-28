@@ -164,6 +164,21 @@ export function isNdaEligibleType(postType: string): boolean {
   return NDA_POST_TYPES.has(postType);
 }
 
+/**
+ * The owner's consent to publish an NDA-gated post: the T&C box on the
+ * composer (owner or authorised representative, consent to publish, the
+ * early-disclosure warning). The value is the version of the wording they
+ * ticked, so a new wording asks again. A gated post is never published, or
+ * edited while live, without it.
+ */
+export const IP_CONSENT_KEY = 'ipPublicationConsent';
+export const IP_CONSENT_VERSION = '2026-11-27';
+
+export function hasIpConsent(details: unknown): boolean {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return false;
+  return (details as Record<string, unknown>)[IP_CONSENT_KEY] === IP_CONSENT_VERSION;
+}
+
 /** Detail keys a locked viewer never receives: they link straight to the protected files. */
 export const PROTECTED_DETAIL_KEYS = [
   'documentPdfUrl',

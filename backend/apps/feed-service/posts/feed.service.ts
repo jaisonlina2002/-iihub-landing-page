@@ -11,7 +11,7 @@ import { NdaService, type NdaState } from '../../post-service/post/nda/nda.servi
 import { NDA_ERRORS } from '../../post-service/post/nda/nda.policy';
 import { EngagementService, type PostStats } from './engagement.service';
 import { POST_TYPES, type PostDomainId } from './post-types.constants';
-import { canViewPublished, isNdaGated, PROTECTED_DETAIL_KEYS, viewerScope, visiblePostWhere } from './post-visibility';
+import { canViewPublished, IP_CONSENT_KEY, isNdaGated, PROTECTED_DETAIL_KEYS, viewerScope, visiblePostWhere } from './post-visibility';
 
 /**
  * M2-5-PST-09: the feed of published posts. A published post is readable by
@@ -209,7 +209,8 @@ export function publicDetails(raw: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (key === 'tags' || key === 'fields' || typeof value !== 'string') continue;
+    // The owner's publication consent is a record for the platform, not a card fact.
+    if (key === 'tags' || key === 'fields' || key === IP_CONSENT_KEY || typeof value !== 'string') continue;
     const text = value.trim();
     if (!text) continue;
     out[key] = text.slice(0, DETAIL_VALUE_MAX);

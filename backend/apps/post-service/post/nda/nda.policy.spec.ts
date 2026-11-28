@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { isNdaEligibleType, isNdaGated, PROTECTED_DETAIL_KEYS } from '../../../feed-service/posts/post-visibility';
+import { hasIpConsent, IP_CONSENT_VERSION, isNdaEligibleType, isNdaGated, PROTECTED_DETAIL_KEYS } from '../../../feed-service/posts/post-visibility';
 import { publicDetails, lockedDetails } from '../../../feed-service/posts/feed.service';
 import {
   maySignNda,
@@ -119,5 +119,16 @@ describe('NDA policy', () => {
     // A revoked row is re-signed into pending, never decided from revoked.
     expect(NDA_DECISION_FROM.approve).not.toContain('revoked');
     expect(NDA_DECISION_FROM.revoke).not.toContain('revoked');
+  });
+});
+
+describe('hasIpConsent - the owner consent box on a gated post', () => {
+  it('counts only the current wording version, and never shows it on a card', () => {
+    expect(hasIpConsent({ ipPublicationConsent: IP_CONSENT_VERSION })).toBe(true);
+    expect(hasIpConsent({ ipPublicationConsent: '2020-01-01' })).toBe(false);
+    expect(hasIpConsent({ ipPublicationConsent: true })).toBe(false);
+    expect(hasIpConsent({})).toBe(false);
+    expect(hasIpConsent(null)).toBe(false);
+    expect(publicDetails({ ip: 'Ready for patent', ipPublicationConsent: IP_CONSENT_VERSION })).toEqual({ ip: 'Ready for patent' });
   });
 });

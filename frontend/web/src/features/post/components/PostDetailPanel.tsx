@@ -7,7 +7,7 @@ import { POST_DOMAINS } from "@/features/landing/content";
 import type { PostDetail, PostStats } from "@/features/feed/api/engagement";
 import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/features/feed/api/feed";
 import { signNda } from "@/features/post/api/nda";
-import { cardView, domainOfType, fieldText, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
+import { cardView, domainOfType, fieldText, IP_INDEPENDENCE_NOTICE, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
 import { postTypeLabel } from "@/features/post/types";
 import { showsWorkspace } from "@/features/post/workspace";
 import { initialsOf } from "@/shared/utils/text";
@@ -243,6 +243,7 @@ export default function PostDetailPanel({
                 </div>
               ))}
             </dl>
+            <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-muted">{IP_INDEPENDENCE_NOTICE}</p>
           </section>
         ) : null}
 

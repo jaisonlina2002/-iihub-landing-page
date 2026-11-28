@@ -41,6 +41,11 @@ import {
 import {
   detailErrors,
   detailsFromValues,
+  IP_CONSENT_KEY,
+  IP_CONSENT_TEXT,
+  IP_CONSENT_VERSION,
+  IP_INDEPENDENCE_NOTICE,
+  isNdaGatedDetails,
   isPatented as recordIsPatented,
   PATENT_DETAIL_FIELDS,
   type DetailErrors,
@@ -267,6 +272,8 @@ function CreatePostForm() {
   // The publish-time nudge for the patent readiness check, shown in its own
   // card so the author sees exactly what is missing.
   const [readinessErr, setReadinessErr] = useState<string | null>(null);
+  // The owner consent box of an NDA-gated post, when Publish found it unticked.
+  const [consentErr, setConsentErr] = useState<string | null>(null);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
   const editMode = Boolean(draftParam);
@@ -492,6 +499,19 @@ function CreatePostForm() {
   const readyForPatent = showPatent && (values.ip ?? "").trim() === "Ready for patent";
   const readiness = patentReadinessOf(values);
   const readinessScore = scorePatentReadiness(readiness);
+  // Ready for patent or Patented puts the post behind the NDA, and its owner
+  // must confirm ownership and consent to publishing before it goes out (the
+  // server refuses it otherwise). A draft can be saved unticked.
+  const ndaGated = showPatent && isNdaGatedDetails(values);
+  const ipConsent = values[IP_CONSENT_KEY] === IP_CONSENT_VERSION;
+
+  /** The consent box, when publishing (or saving a live) gated post without it. */
+  function consentProblem(): string | null {
+    if (!ndaGated || ipConsent) return null;
+    setConsentErr("Tick the box to confirm you own or represent this invention.");
+    setTimeout(() => document.getElementById("ip-consent")?.focus(), 0);
+    return "Confirm that you own or represent this invention and consent to publishing its details.";
+  }
 
   function setValue(key: string, value: string) {
     setValuesByType((previous) => ({
@@ -689,6 +709,8 @@ function CreatePostForm() {
       ...patent,
       // What the author could say about the invention, point by point.
       ...(readinessJson ? { patentReadiness: readinessJson } : {}),
+      // The owner's consent to publish a gated post: the wording version they ticked.
+      ...(ndaGated && ipConsent ? { [IP_CONSENT_KEY]: IP_CONSENT_VERSION } : {}),
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -810,6 +832,9 @@ function CreatePostForm() {
     if (linkProblem) return setError(linkProblem);
     const patentErr = patentProblem();
     if (patentErr) return setError(patentErr);
+    // A live gated post keeps its owner's consent; a draft may be saved without it.
+    const consentErrLive = editingPublished ? consentProblem() : null;
+    if (consentErrLive) return setError(consentErrLive);
     setError(null);
     setSaving(true);
     try {
@@ -863,6 +888,8 @@ function CreatePostForm() {
       return setError(readinessMiss);
     }
     setReadinessErr(null);
+    const consentMiss = consentProblem();
+    if (consentMiss) return setError(consentMiss);
     if (publishBlocked) {
       setError("No credits left to publish. Top up and try again.");
       return;
@@ -1524,6 +1551,43 @@ function CreatePostForm() {
                     </div>
                   ))}
                 </div>
+              </section>
+            ) : null}
+
+            {/* Terms for an NDA-gated post (Ready for patent or Patented): the
+                owner confirms ownership and consents to publishing, and sees
+                that the platform is not the patent office. Publish needs the tick. */}
+            {step === 3 && selectedType && ndaGated ? (
+              <section aria-labelledby="ip-consent-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <h2 id="ip-consent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Terms and conditions
+                </h2>
+                <label htmlFor="ip-consent" className="flex cursor-pointer items-start gap-3">
+                  <input
+                    id="ip-consent"
+                    type="checkbox"
+                    checked={ipConsent}
+                    onChange={(e) => {
+                      setValue(IP_CONSENT_KEY, e.target.checked ? IP_CONSENT_VERSION : "");
+                      setConsentErr(null);
+                      setError(null);
+                    }}
+                    aria-invalid={consentErr ? true : undefined}
+                    aria-describedby={consentErr ? "ip-consent-error ip-notice" : "ip-notice"}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#FF9933]"
+                  />
+                  <span className="text-sm leading-5 text-slate-700">
+                    {IP_CONSENT_TEXT}
+                    <span className="text-rose-600" aria-hidden="true"> *</span>
+                  </span>
+                </label>
+                {consentErr ? (
+                  <p id="ip-consent-error" className="text-xs font-medium text-rose-600">{consentErr}</p>
+                ) : null}
+                <p id="ip-notice" className="flex gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+                  <Glyph d={ICON.shield} className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                  <span>{IP_INDEPENDENCE_NOTICE}</span>
+                </p>
               </section>
             ) : null}
 

@@ -15,6 +15,7 @@ import { RbacService } from '../../../identity-service/auth/rbac/rbac.service';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
 import { postTypeAllowedFor, publishRequiredFields } from '../post-types';
+import { hasIpConsent, IP_CONSENT_KEY, IP_CONSENT_VERSION, isNdaGated } from '../../../feed-service/posts/post-visibility';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../../notification-service/alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
@@ -30,7 +31,14 @@ export const POST_ERRORS = {
   PUBLISHED_LOCKED: 'A published post can no longer be edited as a draft.',
   DETAILS_TOO_LARGE: 'The post details are too large.',
   NO_CREDITS: 'No credits left to publish. Top up and try again.',
+  IP_CONSENT_REQUIRED:
+    'Confirm that you own or represent this invention and consent to publishing its details before you publish.',
 } as const;
+
+/** 422 for an NDA-gated post without the owner's publication consent (post-visibility.ts). */
+function ipConsentMissing(): UnprocessableEntityException {
+  return new UnprocessableEntityException({ message: POST_ERRORS.IP_CONSENT_REQUIRED, missing: [IP_CONSENT_KEY] });
+}
 
 /** 402 Payment Required: the standard "needs a credit" answer, with the balance. */
 export class InsufficientCreditsException extends HttpException {
@@ -198,7 +206,14 @@ export class PostsService {
           missing,
         });
       }
+      if (isNdaGated(String(merged.postType), merged.details) && !hasIpConsent(merged.details)) throw ipConsentMissing();
     }
+    // Consent given (or re-given) on a live gated post is recorded with the edit.
+    const consentGiven =
+      current.status === 'published' &&
+      dto.details !== undefined &&
+      isNdaGated(dto.postType ?? current.postType, dto.details) &&
+      !hasIpConsent(current.details);
 
     // One statement decides: a post at the version the editor saw may change,
     // a draft and a live post alike. A second tab, or a retry after a publish,
@@ -235,6 +250,7 @@ export class PostsService {
           tx,
         );
       }
+      if (consentGiven) await this.logIpConsent(userId, postId, tx);
       const row = await tx.post.findFirst({ where: { id: postId, deletedAt: null } });
       if (!row) throw new NotFoundException(POST_NOT_FOUND);
       await this.events?.add(
@@ -361,6 +377,8 @@ export class PostsService {
           missing,
         });
       }
+      const gated = isNdaGated(post.postType, post.details);
+      if (gated && !hasIpConsent(post.details)) throw ipConsentMissing();
 
       // Lock the account's balance: two different posts of one account cannot
       // both spend the last credit.
@@ -385,6 +403,7 @@ export class PostsService {
           createdBy: userId,
         },
       });
+      if (gated) await this.logIpConsent(userId, postId, tx);
 
       const published = await tx.post.findUniqueOrThrow({ where: { id: postId } });
       await this.events?.add({ subject: SUBJECT_POST_PUBLISHED, payload: { postId } }, tx);
@@ -472,6 +491,21 @@ export class PostsService {
       if (institution) return { accountType: 'institution', accountId: institution.institutionId };
     }
     throw new ForbiddenException(POST_ERRORS.NO_ACCOUNT);
+  }
+
+  /** The owner's consent to publish a gated post, with the wording version, in the audit log (server time). */
+  private logIpConsent(userId: string, postId: string, tx: Parameters<AuditService['logAction']>[1]) {
+    return this.audit?.logAction(
+      {
+        actorId: userId,
+        actorType: 'user',
+        action: 'ip_publication_consent',
+        entityType: 'post',
+        entityId: postId,
+        newValue: { version: IP_CONSENT_VERSION },
+      },
+      tx,
+    );
   }
 
   private checkDetails(details: Record<string, unknown> | undefined) {
