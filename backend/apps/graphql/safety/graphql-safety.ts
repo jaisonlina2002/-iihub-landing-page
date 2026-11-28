@@ -85,8 +85,12 @@ export function createGraphqlSafetyPlugin(logger: Logger): ApolloServerPlugin {
           if (!operation) {
             throw badRequest('GraphQL operation could not be resolved.', 'OPERATION_RESOLUTION_FAILURE');
           }
-          const variableValues = getVariableValues(schema, operation.variableDefinitions, request.variables ?? {});
-          if ('errors' in variableValues) {
+          const variableValues = getVariableValues(
+            schema,
+            operation.variableDefinitions ?? [],
+            request.variables ?? {},
+          );
+          if (variableValues.errors?.length) {
             throw badRequest(
               variableValues.errors.map((error) => error.message).join('\n'),
               'BAD_USER_INPUT',
