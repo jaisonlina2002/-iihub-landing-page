@@ -9,6 +9,7 @@ Conversations, messages and message requests. Postgres is written first; live ev
 | `messaging-policy.ts` | The ONE rule for who may message whom (verified, no block, under-18/unknown age = connections only, the recipient's setting). |
 | `safety-shield.ts` | Server-side rules: fee/UPI asks flagged, contact details to young users held, short links warned. |
 | `messaging.service.ts` | Inbox, threads, idempotent send, requests (accept/decline), read pointers, clear chat, report, block, settings, presence, reply window, unread cache. |
+| `messaging-attachment-scan.service.ts` | Quarantine-to-ClamAV async scan and retention purge for `message_attachments`. |
 | `messaging-context.service.ts` | The thread header's trust strip (verified facts) and pinned post card. |
 | `messaging-worker.service.ts` | Worker role only: expires unanswered requests after 14 days; opt-in email alerts (a count, never the text). |
 | `messaging.controller.ts` | The `/api/messaging/*` routes. |

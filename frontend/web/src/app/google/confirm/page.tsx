@@ -1,54 +1,63 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import GoogleConfirmForm from '@/features/identity/components/GoogleConfirmForm';
+import { getGooglePendingProfile } from '@/features/identity/api/auth';
 import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * First-time Google OAuth confirmation (M2-4-09).
  *
- * DATA SOURCE
- * -----------
- * M2-4-07 is not built yet, so there is no pending-OAuth endpoint to read
- * the profile from. This screen therefore takes `?name=` and `?email=` off
- * the callback URL as a stand-in. See `docs/api/backend-changes.md` §2 — when
- * M2-4-07 ships, swap this for a fetch against the pending session and
- * delete the query-parameter path. The form itself needs no change.
- *
- * ABORT / ERROR
- * -------------
- * A cancelled or failed Google round-trip lands here with `?error=`. That
- * is routed straight back to `/login`, carrying a flag that makes the sign-in
- * screen show the matching inline banner — the user never sees a blank page
- * or a form with no explanation.
+ * The verified profile is held server-side behind the pending OAuth cookie set
+ * by the Google callback. Fetch it here instead of reading PII from the URL.
  */
 function GoogleConfirmScreen() {
   const router = useRouter();
   const params = useSearchParams();
-
   const oauthError = params.get('error');
-  const name = params.get('name')?.trim() ?? '';
-  const email = params.get('email')?.trim() ?? '';
 
-  const aborted = oauthError !== null || !name || !email;
+  const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!aborted) return;
-
     if (oauthError === 'cancelled') {
       router.replace('/login?error=google_cancelled');
       return;
     }
+    if (oauthError) {
+      router.replace('/login?error=google_failed');
+      return;
+    }
 
-    router.replace('/login?error=google_failed');
-  }, [aborted, oauthError, router]);
+    let cancelled = false;
+    getGooglePendingProfile()
+      .then((pending) => {
+        if (cancelled) return;
+        if (!pending?.name || !pending?.email) {
+          setFailed(true);
+          return;
+        }
+        setProfile({ name: pending.name, email: pending.email });
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
 
-  // Only the skeleton while the redirect runs — showing the form for a frame
-  // would flash fields the user cannot use.
-  if (aborted) return <AuthScreenSkeleton label="Returning to sign in…" />;
+    return () => {
+      cancelled = true;
+    };
+  }, [oauthError, router]);
 
-  return <GoogleConfirmForm name={name} email={email} />;
+  useEffect(() => {
+    if (failed) router.replace('/login?error=google_failed');
+  }, [failed, router]);
+
+  if (oauthError || failed || !profile) {
+    return <AuthScreenSkeleton label="Returning to sign in…" />;
+  }
+
+  return <GoogleConfirmForm name={profile.name} email={profile.email} />;
 }
 
 export default function GoogleConfirmPage() {

@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { AppModule, ObserveInstrument, observeEnabled } from './app.module';
 import { appRole } from '../../libs/common/app-role';
-import { allowedOrigins } from '../../libs/common/cors-origins';
+import { allowedOrigins, assertProductionCorsOrigins } from '../../libs/common/cors-origins';
 import { SearchMetricsService } from '../../libs/metrics/search-metrics.service';
 import { metricsHost, metricsPort, startMetricsServer } from '../../libs/metrics/metrics.server';
 
@@ -72,6 +72,7 @@ async function bootstrap() {
   // same-origin and unaffected.
   // Set CORS_ORIGINS to a comma separated list to restrict allowed origins.
   // Same list the Socket.IO gateway checks (src/common/cors-origins.ts).
+  assertProductionCorsOrigins();
   const configuredOrigins = allowedOrigins();
 
   app.enableCors({

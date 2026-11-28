@@ -84,13 +84,9 @@ export class GoogleAuthController {
           path: GOOGLE_COOKIE_PATH,
         }),
       );
-      // name and email in the URL are display-only: the confirm step ignores
-      // them and uses the profile held server-side (see GET google/pending).
-      const params = new URLSearchParams({
-        name: outcome.profile.name,
-        email: outcome.profile.email,
-      });
-      return response.redirect(`${this.google.webAppUrl}/google/confirm?${params.toString()}`);
+      // The confirm screen reads the verified profile from GET google/pending
+      // using the pending cookie. Keep PII out of the redirect URL.
+      return response.redirect(`${this.google.webAppUrl}/google/confirm`);
     }
     return response.redirect(this.loginUrl(outcome.reason));
   }

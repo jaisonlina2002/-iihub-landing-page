@@ -98,6 +98,12 @@ export interface ConfirmGooglePayload {
   acceptTerms: boolean;
 }
 
+export interface GooglePendingProfile {
+  name: string;
+  email: string;
+  picture: string | null;
+}
+
 /** The body every auth endpoint answers with today. */
 export interface AuthResponse {
   message: string;
@@ -133,6 +139,7 @@ const AUTH_ROUTES = {
   // M2-4-09 - see docs/api/backend-changes.md for the server-side contract.
   forgotPassword: '/api/auth/forgot-password',
   resetPassword: '/api/auth/reset-password',
+  googlePending: '/api/auth/google/pending',
   googleConfirm: '/api/auth/google/confirm',
 } as const;
 
@@ -175,6 +182,31 @@ async function readBody(response: Response): Promise<AuthResponse> {
   } catch {
     return { message: '' };
   }
+}
+
+async function getJson<T>(route: AuthRoute): Promise<T> {
+  let response: Response;
+
+  try {
+    response = await fetch(buildAuthUrl(route), {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+    });
+  } catch {
+    throw new AuthApiError(NETWORK_ERROR_MESSAGE);
+  }
+
+  if (!response.ok) {
+    throw new AuthApiError(sanitizeErrorMessage(response), {
+      status: response.status,
+      retryAfterSeconds: readRetryAfter(response),
+    });
+  }
+
+  return (await readBody(response)) as T;
 }
 
 /** POSTs JSON to one internal auth route and returns its body. */
@@ -282,6 +314,14 @@ export async function resetPassword(
   payload: ResetPasswordPayload
 ): Promise<AuthResponse> {
   return postJson('resetPassword', payload);
+}
+
+/**
+ * Reads the server-held, verified Google profile for the pending confirm step.
+ * The pending OAuth cookie identifies the profile; no PII is passed in the URL.
+ */
+export async function getGooglePendingProfile(): Promise<GooglePendingProfile> {
+  return getJson<GooglePendingProfile>('googlePending');
 }
 
 /**

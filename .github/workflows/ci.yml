@@ -490,6 +490,7 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,size=64m
             -e NODE_ENV=production
             -e PORT=14000
+            -e CORS_ORIGINS=https://ci.i2hub.test
             -e DATABASE_URL=postgresql://aems_user:aems_password@127.0.0.1:5432/iihub_aems_test
             -e REDIS_HOST=127.0.0.1
             -e REDIS_PORT=6379
