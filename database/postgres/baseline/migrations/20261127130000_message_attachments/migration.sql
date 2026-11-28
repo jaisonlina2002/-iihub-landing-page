@@ -11,9 +11,9 @@ CREATE TABLE "message_attachments" (
   "scan_status" VARCHAR(12) NOT NULL DEFAULT 'clean',
   "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT "message_attachments_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "message_attachments_conversation_fkey" FOREIGN KEY ("conversation_id") REFERENCES "conversations"("id") ON DELETE CASCADE ON UPDATE NO ACTION,
-  CONSTRAINT "message_attachments_uploader_fkey" FOREIGN KEY ("uploader_id") REFERENCES "users"("user_id") ON DELETE CASCADE ON UPDATE NO ACTION,
-  CONSTRAINT "message_attachments_message_fkey" FOREIGN KEY ("message_id") REFERENCES "messages"("id") ON DELETE CASCADE ON UPDATE NO ACTION
+  CONSTRAINT "message_attachments_conversation_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "conversations"("id") ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT "message_attachments_uploader_id_fkey" FOREIGN KEY ("uploader_id") REFERENCES "users"("user_id") ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT "message_attachments_message_id_fkey" FOREIGN KEY ("message_id") REFERENCES "messages"("id") ON DELETE CASCADE ON UPDATE NO ACTION
 );
 
 CREATE INDEX "message_attachments_thread" ON "message_attachments"("conversation_id", "created_at" DESC);
