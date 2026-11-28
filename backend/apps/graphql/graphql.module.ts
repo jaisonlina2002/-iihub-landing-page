@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { Logger, Module } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
@@ -36,7 +34,7 @@ const gqlLogger = new Logger('GraphQL');
       inject: [PrismaService, RelationshipsService],
       useFactory: (prisma: PrismaService, relationships: RelationshipsService): Omit<ApolloDriverConfig, 'driver'> => ({
         path: '/api/graphql',
-        autoSchemaFile: join(process.cwd(), 'apps/graphql/schema.gql'),
+        autoSchemaFile: true,
         sortSchema: true,
         playground: false,
         introspection: process.env.NODE_ENV !== 'production',
