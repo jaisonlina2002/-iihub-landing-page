@@ -99,11 +99,13 @@ prune_keep "$WEEKLY_DIR" 'i2hub-[0-9]*.dump' "$KEEP_WEEKLY"
 
 # 2. MongoDB dump (only if i2hub-mongo is running and holds app data)
 if docker inspect -f '{{.State.Running}}' i2hub-mongo 2>/dev/null | grep -q true; then
-  has_data=$(docker exec i2hub-mongo mongosh --quiet --eval \
-    "print(db.getMongo().getDBNames().filter(d => !['admin','config','local'].includes(d)).some(d => db.getSiblingDB(d).getCollectionNames().length > 0))" \
-    2>/dev/null | tail -1 | tr -d '\r')
+  has_data=$(docker exec i2hub-mongo sh -c \
+    'mongosh --quiet ${MONGO_INITDB_ROOT_USERNAME:+-u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin} --eval "print(db.getMongo().getDBNames().filter(d => ![\"admin\",\"config\",\"local\"].includes(d)).some(d => db.getSiblingDB(d).getCollectionNames().length > 0))"' \
+    | tail -1 | tr -d '\r')
   if [[ $has_data == true ]]; then
-    docker exec i2hub-mongo mongodump --archive --gzip > "$MONGO_TMP"
+    docker exec i2hub-mongo sh -c \
+      'mongodump ${MONGO_INITDB_ROOT_USERNAME:+-u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin} --archive --gzip' \
+      > "$MONGO_TMP"
     gzip -t "$MONGO_TMP"
     mv "$MONGO_TMP" "$MONGO_DUMP"
     chmod 600 "$MONGO_DUMP"
