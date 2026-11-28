@@ -6,8 +6,7 @@ import { diskStorage } from 'multer';
 
 import { MailModule } from '../../../libs/mail/mail.module';
 import { RateLimitModule } from '../../../libs/rate-limit/rate-limit.module';
-import { STORAGE_CONFIG, type StorageConfig } from '../../../libs/storage/storage.config';
-import { StorageModule } from '../../../libs/storage/storage.module';
+import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../../../libs/storage/storage.module';
 import { NotificationsModule } from '../../notification-service/notifications/notifications.module';
 import { RelationshipsModule } from '../../relationship-service/relationships/relationships.module';
 import { MESSAGE_ATTACHMENT } from './messaging-attachment-policy';

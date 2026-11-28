@@ -17,25 +17,25 @@ describe('MessagingAttachmentScanService', () => {
     const prisma = {
       $queryRaw: jest.fn<() => Promise<typeof row[]>>().mockResolvedValue([row]),
       messageAttachment: {
-        updateMany: jest.fn<() => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
-        findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
-        deleteMany: jest.fn<() => Promise<{ count: number }>>().mockResolvedValue({ count: 0 }),
+        updateMany: jest.fn<(...args: unknown[]) => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown[]>>().mockResolvedValue([]),
+        deleteMany: jest.fn<(...args: unknown[]) => Promise<{ count: number }>>().mockResolvedValue({ count: 0 }),
       },
     };
     const storage = {
-      exists: jest.fn<(area: string) => Promise<boolean>>().mockImplementation(async (area) => area === 'quarantine'),
-      read: jest.fn<() => Promise<Readable>>().mockImplementation(async () => Readable.from(Buffer.from('hello'))),
-      move: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      remove: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      exists: jest.fn<(area: string, key: string) => Promise<boolean>>().mockImplementation(async (area) => area === 'quarantine'),
+      read: jest.fn<(area: string, key: string) => Promise<Readable>>().mockImplementation(async () => Readable.from(Buffer.from('hello'))),
+      move: jest.fn<(key: string, from: string, to: string) => Promise<void>>().mockResolvedValue(undefined),
+      remove: jest.fn<(area: string, key: string) => Promise<void>>().mockResolvedValue(undefined),
     };
     const scanner = {
-      scanStream: jest.fn<() => Promise<unknown>>().mockResolvedValue(
+      scanStream: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(
         verdict === 'clean'
           ? { verdict: 'clean', engine: 'ClamAV' }
           : { verdict: 'infected', detection: 'Eicar-Test-Signature', engine: 'ClamAV' },
       ),
     };
-    const audit = { logAction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined) };
+    const audit = { logAction: jest.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined) };
     return { prisma, storage, scanner, audit };
   }
 
@@ -60,7 +60,7 @@ describe('MessagingAttachmentScanService', () => {
     expect(storage.move).toHaveBeenCalledWith(row.storage_ref, 'quarantine', 'infected');
     expect(audit.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'message_attachment_infected',
+        action: 'attachment_infected',
         entityType: 'message_attachment',
         entityId: row.id,
       }),

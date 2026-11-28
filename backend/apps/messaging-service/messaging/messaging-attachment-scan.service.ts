@@ -187,7 +187,7 @@ export class MessagingAttachmentScanService {
       await this.audit?.logAction({
         actorId: row.uploader_id,
         actorType: 'system',
-        action: status === 'infected' ? 'message_attachment_infected' : 'message_attachment_scan_failed',
+        action: status === 'infected' ? 'attachment_infected' : 'attachment_scan_failed',
         entityType: 'message_attachment',
         entityId: row.id,
         newValue: {
