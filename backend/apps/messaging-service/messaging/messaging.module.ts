@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { MailModule } from '../../../libs/mail/mail.module';
 import { RateLimitModule } from '../../../libs/rate-limit/rate-limit.module';
+import { StorageModule } from '../../../libs/storage/storage.module';
 import { NotificationsModule } from '../../notification-service/notifications/notifications.module';
 import { RelationshipsModule } from '../../relationship-service/relationships/relationships.module';
 import { MessagingContextService } from './messaging-context.service';
@@ -16,7 +17,7 @@ import { MessagingService } from './messaging.service';
  * PrismaService and REDIS_CLIENT are global.
  */
 @Module({
-  imports: [NotificationsModule, RelationshipsModule, RateLimitModule, MailModule],
+  imports: [NotificationsModule, RelationshipsModule, RateLimitModule, MailModule, StorageModule],
   controllers: [MessagingController],
   providers: [MessagingService, MessagingContextService, MessagingWorkerService],
   exports: [MessagingService],

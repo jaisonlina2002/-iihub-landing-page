@@ -147,6 +147,6 @@ describe('ChatThread', () => {
     await open({ conversation: header(), messages: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Conversation options' }));
     expect(screen.getByRole('dialog', { name: 'Conversation' })).toBeInTheDocument();
-    for (const name of ['Clear chat', 'Report', 'Block Riya Sharma']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    for (const name of ['Mute notifications', 'Archive chat', 'Clear chat', 'Report/Block']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
 });

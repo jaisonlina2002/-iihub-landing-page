@@ -1,3 +1,6 @@
+import { createReadStream } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+
 import {
   BadRequestException,
   ConflictException,
@@ -18,6 +21,7 @@ import { decodeCursor, encodeCursor } from '../../../libs/common/keyset-cursor';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { RateLimitService } from '../../../libs/rate-limit/rate-limit.service';
+import { OBJECT_STORAGE, type ObjectStorage } from '../../../libs/storage/object-storage';
 import { NotificationsGateway } from '../../notification-service/notifications/notifications.gateway';
 import { NotificationsService } from '../../notification-service/notifications/notifications.service';
 import { RelationshipsService } from '../../relationship-service/relationships/relationships.service';
@@ -26,8 +30,10 @@ import {
   CANNOT_MESSAGE,
   CHAT_EVENTS,
   DECLINE_TEXT,
+  DELETED_MESSAGE_BODY,
   INBOX_LIMIT_DEFAULT,
   INBOX_LIMIT_MAX,
+  MESSAGE_EDIT_WINDOW_MS,
   PRESENCE_TTL_SECONDS,
   REPORT_SNAPSHOT_MAX,
   REQUEST_ASK_MAX,
@@ -37,10 +43,17 @@ import {
   type DmPolicy,
   type Purpose,
   type ReportReason,
+  type SenderScope,
 } from './messaging.constants';
 import { MessagingContextService, type ContextCard, type TrustFact } from './messaging-context.service';
 import { isMinorOrUnknown, maySend, messageMode, type MessageMode, type PolicyPerson } from './messaging-policy';
 import { checkMessage } from './safety-shield';
+import {
+  inspectChatUpload,
+  MESSAGE_ATTACHMENT,
+  MESSAGE_ATTACHMENT_ERRORS,
+  type IncomingChatFile,
+} from './messaging-attachment-policy';
 import { uuidv7 } from './uuidv7';
 
 /** Per-person limits (spec §6.3), keyed by the person, never the IP. */
@@ -73,6 +86,14 @@ export interface ChatPerson {
   deleted: boolean;
 }
 
+export interface MessageAttachmentView {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
 export interface MessageView {
   id: string;
   conversationId: string;
@@ -86,6 +107,12 @@ export interface MessageView {
   /** The sender's own message that the shield kept from the recipient. */
   held: boolean;
   createdAt: Date;
+  /** True once the sender edited the text inside the 60-second window. */
+  edited: boolean;
+  /** True when the message was unsent for everyone. */
+  deleted: boolean;
+  /** Files shared with this message (always clean/scanned). */
+  attachments: MessageAttachmentView[];
 }
 
 export interface InboxItem {
@@ -148,6 +175,7 @@ export class MessagingService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rateLimit: RateLimitService,
     private readonly context: MessagingContextService,
@@ -226,7 +254,7 @@ export class MessagingService {
 
   async refreshUnread(userId: string): Promise<number> {
     const sum = await this.prisma.conversationParticipant.aggregate({
-      where: { userId, hidden: false },
+      where: { userId, hidden: false, archived: false, muted: false },
       _sum: { unreadCount: true },
     });
     const total = sum._sum.unreadCount ?? 0;
@@ -272,6 +300,15 @@ export class MessagingService {
     held: boolean;
     flags: string[];
     createdAt: Date;
+    editedAt?: Date | null;
+    deletedAt?: Date | null;
+    attachments?: {
+      id: string;
+      fileName: string;
+      contentType: string;
+      sizeBytes: number;
+      createdAt: Date;
+    }[];
   }, viewerId: string): MessageView {
     const mine = row.senderId === viewerId;
     return {
@@ -284,6 +321,15 @@ export class MessagingService {
       flags: mine ? row.flags.filter((f) => f === 'off_platform') : row.flags.filter((f) => f !== 'off_platform'),
       held: mine && row.held,
       createdAt: row.createdAt,
+      edited: Boolean(row.editedAt),
+      deleted: Boolean(row.deletedAt),
+      attachments: (row.attachments ?? []).map((a) => ({
+        id: a.id,
+        fileName: a.fileName,
+        contentType: a.contentType,
+        sizeBytes: a.sizeBytes,
+        createdAt: a.createdAt,
+      })),
     };
   }
 
@@ -297,6 +343,7 @@ export class MessagingService {
       where: {
         userId: me,
         hidden: false,
+        archived: false,
         lastMessageAt: { not: null },
         ...(after
           ? { OR: [{ lastMessageAt: { lt: after.at } }, { lastMessageAt: after.at, conversationId: { lt: after.id } }] }
@@ -312,11 +359,15 @@ export class MessagingService {
     const byId = new Map(conversations.map((c) => [c.id, c]));
     const otherIds = conversations.map((c) => (c.userLowId === me ? c.userHighId : c.userLowId));
     const lastIds = conversations.map((c) => c.lastMessageId).filter((id): id is string => Boolean(id));
-    const [people, lasts] = await Promise.all([
+    const [people, lasts, hidden] = await Promise.all([
       this.people(otherIds),
       lastIds.length ? this.prisma.message.findMany({ where: { id: { in: lastIds } } }) : Promise.resolve([]),
+      lastIds.length
+        ? this.prisma.messageDeletion.findMany({ where: { userId: me, messageId: { in: lastIds } }, select: { messageId: true } })
+        : Promise.resolve([]),
     ]);
     const lastById = new Map(lasts.map((m) => [m.id, m]));
+    const hiddenIds = new Set(hidden.map((h) => h.messageId));
 
     const items = page.flatMap((p): InboxItem[] => {
       const c = byId.get(p.conversationId);
@@ -324,7 +375,11 @@ export class MessagingService {
       const otherId = c.userLowId === me ? c.userHighId : c.userLowId;
       const last = c.lastMessageId ? lastById.get(c.lastMessageId) : undefined;
       const visible =
-        last && !(last.held && last.senderId !== me) && !(p.clearedBefore && last.createdAt <= p.clearedBefore);
+        last &&
+        !last.deletedAt &&
+        !hiddenIds.has(last.id) &&
+        !(last.held && last.senderId !== me) &&
+        !(p.clearedBefore && last.createdAt <= p.clearedBefore);
       return [
         {
           id: c.id,
@@ -362,6 +417,9 @@ export class MessagingService {
 
     const where: Prisma.MessageWhereInput = {
       conversationId,
+      deletedAt: null,
+      // Delete-for-me rows are per participant, so pagination stays stable.
+      deletions: { none: { userId: me } },
       // Held messages reach only their sender.
       NOT: { held: true, senderId: { not: me } },
       ...(participant.clearedBefore ? { createdAt: { gt: participant.clearedBefore } } : {}),
@@ -375,6 +433,12 @@ export class MessagingService {
       where: and.length ? { AND: [where, ...and] } : where,
       orderBy: after ? [{ createdAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
       take: take + 1,
+      include: {
+        attachments: {
+          where: { scanStatus: 'clean' },
+          select: { id: true, fileName: true, contentType: true, sizeBytes: true, createdAt: true },
+        },
+      },
     });
     const more = rows.length > take;
     const page = rows.slice(0, take);
@@ -438,9 +502,9 @@ export class MessagingService {
    * One message into an existing thread. Idempotent on (sender, clientMsgId):
    * a resend returns the first row and changes nothing.
    */
-  async send(me: string, conversationId: string, input: { clientMsgId: string; body: string }): Promise<MessageView> {
-    const body = input.body.trim();
-    if (!body) throw new BadRequestException('Write a message first.');
+  async send(me: string, conversationId: string, input: { clientMsgId: string; body?: string; attachmentIds?: string[] }): Promise<MessageView> {
+    const body = (input.body ?? '').trim();
+    if (!body && !(input.attachmentIds?.length)) throw new BadRequestException('Write a message or attach a file first.');
 
     const existing = await this.prisma.message.findUnique({
       where: { senderId_clientMsgId: { senderId: me, clientMsgId: input.clientMsgId } },
@@ -459,7 +523,185 @@ export class MessagingService {
     if (!maySend(conversation.state as ConvState, mode)) throw new ForbiddenException(CANNOT_MESSAGE);
 
     await this.checkSendLimit(me);
-    return this.deliver(conversation.id, sender, recipient, connected, input.clientMsgId, body, 'text');
+    const attachmentIds = input.attachmentIds ?? [];
+    if (attachmentIds.length > MESSAGE_ATTACHMENT.MAX_PER_MESSAGE) {
+      throw new BadRequestException(`A message can carry at most ${MESSAGE_ATTACHMENT.MAX_PER_MESSAGE} files.`);
+    }
+    if (attachmentIds.length) {
+      const count = await this.prisma.messageAttachment.count({
+        where: { id: { in: attachmentIds }, conversationId, uploaderId: me, messageId: null, scanStatus: 'clean' },
+      });
+      if (count !== new Set(attachmentIds).size) throw new BadRequestException('One of those files is no longer available.');
+    }
+    return this.deliver(conversation.id, sender, recipient, connected, input.clientMsgId, body, 'text', attachmentIds);
+  }
+
+  /** Toggle a per-participant chat flag and refresh the caller's lists. */
+  async toggleFlag(me: string, conversationId: string, flag: 'muted' | 'archived') {
+    await this.participantThread(me, conversationId);
+    const current = await this.prisma.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId: me } },
+      select: { muted: true, archived: true },
+    });
+    if (!current) throw new NotFoundException('Conversation not found.');
+    const value = !current[flag];
+    await this.prisma.conversationParticipant.update({
+      where: { conversationId_userId: { conversationId, userId: me } },
+      data: { [flag]: value },
+    });
+    this.emit(me, CHAT_EVENTS.CONVERSATION, { conversationId, [flag]: value });
+    await this.pushUnread(me, await this.refreshUnread(me));
+    return { conversationId, [flag]: value };
+  }
+
+  /** Validate and store a chat file. The upload guard judges its bytes. */
+  async uploadAttachment(me: string, conversationId: string, file: IncomingChatFile | undefined) {
+    await this.participantThread(me, conversationId);
+    const checked = await inspectChatUpload(file);
+    const storageRef = randomUUID();
+    await this.storage.put('clean', storageRef, createReadStream(file!.path));
+    const row = await this.prisma.messageAttachment.create({
+      data: {
+        id: randomUUID(),
+        conversationId,
+        uploaderId: me,
+        fileName: checked.displayFilename,
+        contentType: checked.mime,
+        sizeBytes: file!.size,
+        storageRef,
+      },
+    });
+    return {
+      id: row.id,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      createdAt: row.createdAt,
+    };
+  }
+
+  /** Only the two participants can read a chat file, and only clean files. */
+  async downloadAttachment(me: string, conversationId: string, attachmentId: string) {
+    await this.participantThread(me, conversationId);
+    const row = await this.prisma.messageAttachment.findFirst({
+      where: { id: attachmentId, conversationId, scanStatus: 'clean' },
+    });
+    if (!row) throw new NotFoundException(MESSAGE_ATTACHMENT_ERRORS.UNSUPPORTED);
+    return {
+      fileName: row.fileName,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      content: await this.storage.read('clean', row.storageRef),
+    };
+  }
+
+  /** Relay a typing signal to the other participant only, scoped to the thread. */
+  async typing(me: string, conversationId: string, typing: boolean) {
+    const { otherId } = await this.participantThread(me, conversationId);
+    const key = `chat:typing:${conversationId}:${me}`;
+    try {
+      if (typing) await this.redis.set(key, '1', 'EX', 5);
+      else await this.redis.del(key);
+    } catch {
+      // The live signal is best effort; the message itself is the source of truth.
+    }
+    this.emit(otherId, CHAT_EVENTS.TYPING, { conversationId, userId: me, typing });
+    return { ok: true };
+  }
+
+  /** Edit your own message, only inside the 60-second window. */
+  async editMessage(me: string, conversationId: string, messageId: string, body: string, sessionId?: string): Promise<MessageView> {
+    const text = body.trim();
+    if (!text) throw new BadRequestException('Write a message first.');
+    const { otherId } = await this.participantThread(me, conversationId);
+    const row = await this.prisma.message.findFirst({ where: { id: messageId, conversationId } });
+    if (!row || row.deletedAt || row.senderId !== me) throw new NotFoundException('Message not found.');
+    const age = Date.now() - row.createdAt.getTime();
+    if (age > MESSAGE_EDIT_WINDOW_MS || age < -1000) throw new BadRequestException('You can only edit a message for 60 seconds after sending it.');
+
+    const updated = await this.prisma.message.update({
+      where: { id: messageId },
+      data: { body: text, editedAt: new Date() },
+    });
+    const mine = this.view(updated, me);
+    this.emit(me, CHAT_EVENTS.EDITED, { conversationId, message: mine });
+    this.emit(otherId, CHAT_EVENTS.EDITED, { conversationId, message: this.view(updated, otherId) });
+    await this.audit?.logAction({
+      actorId: me,
+      actorType: 'user',
+      action: 'chat_message_edit',
+      entityType: 'message',
+      entityId: messageId,
+      sessionId,
+    });
+    return mine;
+  }
+
+  /** Delete for me (per-user hide) or unsent for everyone (sender only). */
+  async deleteMessage(
+    me: string,
+    conversationId: string,
+    messageId: string,
+    scope: 'for_me' | 'for_everyone',
+    sessionId?: string,
+  ): Promise<{ messageId: string; scope: 'for_me' | 'for_everyone' }> {
+    const { otherId } = await this.participantThread(me, conversationId);
+    const row = await this.prisma.message.findFirst({ where: { id: messageId, conversationId } });
+    if (!row || row.deletedAt) throw new NotFoundException('Message not found.');
+
+    if (scope === 'for_me') {
+      await this.prisma.messageDeletion.upsert({
+        where: { messageId_userId: { messageId, userId: me } },
+        create: { messageId, userId: me },
+        update: {},
+      });
+      this.emit(me, CHAT_EVENTS.DELETED, { conversationId, messageId, scope });
+      await this.audit?.logAction({
+        actorId: me,
+        actorType: 'user',
+        action: 'chat_message_delete_for_me',
+        entityType: 'message',
+        entityId: messageId,
+        sessionId,
+      });
+      return { messageId, scope };
+    }
+
+    if (row.senderId !== me) throw new ForbiddenException('You can only unsend your own message.');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.messageDeletion.deleteMany({ where: { messageId } });
+      return tx.message.update({
+        where: { id: messageId },
+        data: { body: DELETED_MESSAGE_BODY, held: false, flags: [], deletedAt: new Date() },
+      });
+    });
+    const mine = this.view(updated, me);
+    this.emit(me, CHAT_EVENTS.DELETED, { conversationId, message: mine, scope });
+    this.emit(otherId, CHAT_EVENTS.DELETED, { conversationId, message: this.view(updated, otherId), scope });
+    // Keep the shared preview pointing at a message that still exists for both.
+    await this.refreshLastMessage(conversationId);
+    await this.audit?.logAction({
+      actorId: me,
+      actorType: 'user',
+      action: 'chat_message_unsend',
+      entityType: 'message',
+      entityId: messageId,
+      sessionId,
+    });
+    return { messageId, scope };
+  }
+
+  /** Repoint the conversation preview after an unsend. */
+  private async refreshLastMessage(conversationId: string) {
+    const last = await this.prisma.message.findFirst({
+      where: { conversationId, deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true },
+    });
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageId: last?.id ?? null, lastMessageAt: last?.createdAt ?? null },
+    });
   }
 
   private async checkSendLimit(me: string) {
@@ -480,6 +722,7 @@ export class MessagingService {
     clientMsgId: string,
     body: string,
     kind: 'text' | 'notice',
+    attachmentIds: string[] = [],
   ): Promise<MessageView> {
     const shield =
       kind === 'text'
@@ -492,7 +735,22 @@ export class MessagingService {
     try {
       row = await this.prisma.$transaction(async (tx) => {
         const created = await tx.message.create({
-          data: { id, conversationId, senderId: sender.id, clientMsgId, kind, body, held: shield.held, flags: shield.flags },
+          data: {
+            id,
+            conversationId,
+            senderId: sender.id,
+            clientMsgId,
+            kind,
+            body,
+            held: shield.held,
+            flags: shield.flags,
+            ...(attachmentIds.length ? { attachments: { connect: attachmentIds.map((fileId) => ({ id: fileId })) } } : {}),
+          },
+          include: {
+            attachments: {
+              select: { id: true, fileName: true, contentType: true, sizeBytes: true, createdAt: true },
+            },
+          },
         });
         await tx.conversation.update({
           where: { id: conversationId },
@@ -564,11 +822,11 @@ export class MessagingService {
    */
   async start(
     me: string,
-    input: { userId: string; clientMsgId: string; body: string; purpose?: Purpose; contextPostId?: string },
+    input: { userId: string; clientMsgId: string; body?: string; purpose?: Purpose; contextPostId?: string; attachmentIds?: string[] },
   ): Promise<{ conversationId: string; message: MessageView; state: ConvState }> {
     if (input.userId === me) throw new BadRequestException('You can’t message yourself.');
-    const body = input.body.trim();
-    if (!body) throw new BadRequestException('Write a message first.');
+    const body = (input.body ?? '').trim();
+    if (!body && !(input.attachmentIds?.length)) throw new BadRequestException('Write a message or attach a file first.');
 
     // A resend of the same first message: answer with what was stored.
     const replay = await this.prisma.message.findUnique({
@@ -591,7 +849,7 @@ export class MessagingService {
 
     if (existing) {
       if (existing.state === 'open') {
-        const message = await this.send(me, existing.id, { clientMsgId: input.clientMsgId, body });
+        const message = await this.send(me, existing.id, { clientMsgId: input.clientMsgId, body, attachmentIds: input.attachmentIds });
         return { conversationId: existing.id, message, state: 'open' };
       }
       if (existing.state === 'request') {
@@ -875,6 +1133,14 @@ export class MessagingService {
       replyWindowEnabled: row?.replyWindowEnabled ?? false,
       replyDays: row?.replyDays ?? 3,
       weeklySlots: row?.weeklySlots ?? 10,
+      readReceipts: row?.readReceipts ?? true,
+      typingIndicators: row?.typingIndicators ?? true,
+      suggestions: row?.suggestions ?? false,
+      nudges: row?.nudges ?? false,
+      focusedInbox: row?.focusedInbox ?? false,
+      postContext: row?.postContext ?? true,
+      senderScope: (row?.senderScope ?? 'connections') as SenderScope,
+      autoArchiveDays: row?.autoArchiveDays ?? 0,
       /** The reply-window promise is offered to people with the Mentor persona. */
       isMentor: isMentor(user?.accountRole ?? []),
     };
@@ -882,7 +1148,22 @@ export class MessagingService {
 
   async updateSettings(
     me: string,
-    input: Partial<{ dmPolicy: DmPolicy; showPresence: boolean; emailAlerts: boolean; replyWindowEnabled: boolean; replyDays: number; weeklySlots: number }>,
+    input: Partial<{
+      dmPolicy: DmPolicy;
+      showPresence: boolean;
+      emailAlerts: boolean;
+      replyWindowEnabled: boolean;
+      replyDays: number;
+      weeklySlots: number;
+      readReceipts: boolean;
+      typingIndicators: boolean;
+      suggestions: boolean;
+      nudges: boolean;
+      focusedInbox: boolean;
+      postContext: boolean;
+      senderScope: SenderScope;
+      autoArchiveDays: number;
+    }>,
     sessionId?: string,
   ) {
     const before = await this.settings(me);
@@ -896,6 +1177,14 @@ export class MessagingService {
       ...(input.replyWindowEnabled !== undefined ? { replyWindowEnabled: input.replyWindowEnabled } : {}),
       ...(input.replyDays !== undefined ? { replyDays: input.replyDays } : {}),
       ...(input.weeklySlots !== undefined ? { weeklySlots: input.weeklySlots } : {}),
+      ...(input.readReceipts !== undefined ? { readReceipts: input.readReceipts } : {}),
+      ...(input.typingIndicators !== undefined ? { typingIndicators: input.typingIndicators } : {}),
+      ...(input.suggestions !== undefined ? { suggestions: input.suggestions } : {}),
+      ...(input.nudges !== undefined ? { nudges: input.nudges } : {}),
+      ...(input.focusedInbox !== undefined ? { focusedInbox: input.focusedInbox } : {}),
+      ...(input.postContext !== undefined ? { postContext: input.postContext } : {}),
+      ...(input.senderScope !== undefined ? { senderScope: input.senderScope } : {}),
+      ...(input.autoArchiveDays !== undefined ? { autoArchiveDays: input.autoArchiveDays } : {}),
     };
     await this.prisma.messagingSettings.upsert({
       where: { userId: me },
