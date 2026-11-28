@@ -78,6 +78,29 @@ export function isPatented(details: Readonly<Record<string, unknown>> | null | u
   return ip === 'patented' || patent === 'patented';
 }
 
+/**
+ * True when a details record puts the post behind the NDA (Ready for patent or
+ * Patented, either key). The IP half of isNdaGated in the server's
+ * post-visibility.ts; the category half is the composer's showPatent.
+ */
+export function isNdaGatedDetails(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
+  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
+  return ip === 'ready for patent' || ip === 'patented' || patent === 'ready_for_patent' || patent === 'patented';
+}
+
+/**
+ * The owner's consent box on an NDA-gated post. The value saved under the key
+ * is the wording version (IP_CONSENT_VERSION on the server); change both, and
+ * the text, together, so owners are asked again.
+ */
+export const IP_CONSENT_KEY = 'ipPublicationConsent';
+export const IP_CONSENT_VERSION = '2026-11-27';
+export const IP_CONSENT_TEXT =
+  'By submitting this form, I confirm that I am the owner or authorized representative of the invention/patent and consent to publication of the selected details on this website for commercialization and licensing enquiries. I understand that publishing technical details before filing a patent application may affect my ability to obtain patent protection.';
+export const IP_INDEPENDENCE_NOTICE =
+  'This platform is independent and is not affiliated with, endorsed by, or operated by the Intellectual Property Office of India. Patent information is provided by the listed owner and remains their responsibility.';
+
 /** The collected patent record of a patented post, in register order. */
 export function patentDetailsOf(
   details: Readonly<Record<string, unknown>> | null | undefined,

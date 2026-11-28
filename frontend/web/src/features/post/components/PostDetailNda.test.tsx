@@ -139,6 +139,7 @@ describe('PostDetailPanel: the NDA gate (objective #5)', () => {
     expect(record).toHaveTextContent('1432/MUMNP/2010');
     expect(record).toHaveTextContent('272455');
     expect(record).toHaveTextContent('Granted');
+    expect(record).toHaveTextContent(/Patent information is provided by the listed owner and remains their responsibility/);
     // It is a section after the description, not part of the NDA lock.
     const description = screen.getByText('The research description.');
     expect(description.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 
 import { feedTags, type FeedPost } from "@/features/feed/api/feed";
 import { fetchPostDetail, setLike } from "@/features/feed/api/engagement";
-import { cardView, fieldText, patentDetailsOf, teamMembersOf, type CardFact, type CardView } from "@/features/post/post-schema";
+import { cardView, fieldText, IP_INDEPENDENCE_NOTICE, patentDetailsOf, teamMembersOf, type CardFact, type CardView } from "@/features/post/post-schema";
 import { postTypeLabel } from "@/features/post/types";
 import { initialsOf } from "@/shared/utils/text";
 
@@ -611,7 +611,8 @@ export default function PostCard({
               />
             </button>
             {patentOpen ? (
-              <dl className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1.5 border-l-2 border-[#E2E8F0] pl-2.5 sm:grid-cols-2">
+              <div className="mt-1.5 space-y-1.5 border-l-2 border-[#E2E8F0] pl-2.5">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
                 {patentRecord.map((item) => (
                   <div key={item.label} className="flex min-w-0 flex-col">
                     <dt className="text-[10px] uppercase tracking-wide text-muted">{item.label}</dt>
@@ -619,6 +620,8 @@ export default function PostCard({
                   </div>
                 ))}
               </dl>
+              <p className="text-[11px] leading-4 text-muted">{IP_INDEPENDENCE_NOTICE}</p>
+              </div>
             ) : null}
           </section>
         ) : null}
