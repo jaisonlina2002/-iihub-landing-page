@@ -2,13 +2,17 @@
 
 import Link from 'next/link';
 import VerifiedTick from '@/shared/ui/VerifiedTick';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import {
   Ban,
+  Briefcase,
   Building2,
+  ChevronDown,
   Clock3,
+  GraduationCap,
   Inbox,
   Loader2,
+  Search,
   UserMinus,
   UserPlus,
   Users,
@@ -18,13 +22,15 @@ import {
 import AppShell from '@/shared/layout/AppShell';
 import HowMetCard, { HowMetLine } from '@/features/relationship/components/HowMetCard';
 import MoreMenu from '@/shared/ui/MoreMenu';
+import Select from '@/shared/ui/Select';
 import { getErrorMessage } from '@/shared/api-client/client';
 import {
   acceptConnection,
   blockPerson,
   declineConnection,
   fetchBlocked,
-  fetchConnections,
+  fetchConnectionsSummary,
+  fetchConnectionsView,
   fetchFollowing,
   fetchPending,
   fetchHowMetContext,
@@ -35,10 +41,17 @@ import {
   unfollowOrg,
   withdrawConnection,
   WITHDRAW_COOLDOWN_DAYS,
+  type ConnectionCategory,
+  type ConnectionFilter,
+  type ConnectionGroup,
+  type ConnectionSort,
+  type ConnectionSummary,
   type HowMetAnswer,
   type HowMetContext,
   type NetworkPage,
   type NetworkPerson,
+  type PlaceCategory,
+  type SharedPlace,
   type Suggestion,
   type SuggestionReason,
   type Suggestions,
@@ -291,14 +304,84 @@ function Alert({ error }: { error: string | null }) {
   ) : null;
 }
 
-const loadConnections = (cursor?: string | null) => fetchConnections(cursor);
 const loadIncoming = (cursor?: string | null) => fetchPending('incoming', cursor);
 const loadOutgoing = (cursor?: string | null) => fetchPending('outgoing', cursor);
 const loadFollowing = (cursor?: string | null) => fetchFollowing(cursor);
 const loadBlocked = (cursor?: string | null) => fetchBlocked(cursor);
 
-function ConnectionsTab() {
-  const state = usePagedList(loadConnections);
+/*
+ * Connections, grouped by what you share with each person: a college or
+ * institute, a school, another place you studied, or an employer. A person can
+ * share several places with you, so they sit in each of those groups; every
+ * count is people, and the category counts overlap (they never add up to the total).
+ */
+
+const CATEGORY_LABEL: Record<ConnectionCategory, string> = {
+  college: 'College / Institute',
+  school: 'School',
+  work: 'Work',
+  other_education: 'Other education',
+  none: 'Other connections',
+};
+const CATEGORY_ORDER: readonly ConnectionCategory[] = ['college', 'school', 'work', 'other_education', 'none'];
+const EMPTY_CATEGORY: Record<PlaceCategory, string> = {
+  college: 'No connections went to a college or institute on your profile.',
+  school: 'No connections went to a school on your profile.',
+  work: 'No connections worked at a company on your profile.',
+  other_education: 'No connections studied at a diploma institution on your profile.',
+};
+const SORTS = [
+  { value: 'recent', label: 'Recently connected' },
+  { value: 'name', label: 'Name (A–Z)' },
+] as const;
+const SEARCH_DEBOUNCE_MS = 300;
+/** GROUP_LIMIT on the server: the most groups one category lists. */
+const GROUP_LIMIT = 100;
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The places a connection shares with you, under their name: work shows whether they are still there. */
+function SharedPlaces({ shared }: { shared: SharedPlace[] }) {
+  if (shared.length === 0) return null;
+  return (
+    <ul aria-label="You share" className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+      {shared.map((place) => {
+        const Icon = place.category === 'work' ? Briefcase : GraduationCap;
+        const years = place.category !== 'work' && place.startYear && place.endYear ? `${place.startYear}–${place.endYear}` : null;
+        return (
+          <li key={place.group} className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs text-ink/80">
+            <Icon className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-hidden="true" />
+            <span className="min-w-0 break-words">{place.name}</span>
+            {years ? <span className="shrink-0 text-muted">{years}</span> : null}
+            {place.current === true ? (
+              <span className="shrink-0 rounded-full bg-success-soft px-1.5 py-px text-[11px] font-semibold text-success">Current</span>
+            ) : null}
+            {place.current === false ? (
+              <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[11px] font-semibold text-muted">Previous</span>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** One paged list of connections (all, a category, a group or "Other connections"), with Remove and Block. */
+function ConnectionList({
+  filter,
+  removed,
+  onRemoved,
+  empty,
+}: {
+  filter: ConnectionFilter;
+  /** Removed elsewhere on the page (the same person in another open group). */
+  removed: ReadonlySet<string>;
+  onRemoved: (connectionId: string) => void;
+  empty: ReactNode;
+}) {
+  // The parent keys this list by its filter, so the loader is fixed for its lifetime.
+  const [load] = useState(() => (cursor?: string | null) => fetchConnectionsView(filter, cursor));
+  const state = usePagedList(load);
   const [confirming, setConfirming] = useState<{ id: string; kind: 'remove' | 'block' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -310,22 +393,18 @@ function ConnectionsTab() {
       .then(() => {
         setConfirming(null);
         state.remove(connectionId);
+        onRemoved(connectionId);
       })
       .catch((cause: unknown) => setError(getErrorMessage(cause)))
       .finally(() => setBusy(false));
   };
 
+  const visible = { ...state, items: state.items.filter((c) => !removed.has(c.id)) };
   return (
     <>
       <Alert error={error} />
-      <List
-        state={state}
-        label="Loading your connections…"
-        empty={
-          <Empty icon={Users} title="No connections yet" />
-        }
-      >
-        {state.items.map((c) => (
+      <List state={visible} label="Loading your connections…" empty={empty}>
+        {visible.items.map((c) => (
           <Row
             key={c.id}
             name={c.user.fullName}
@@ -334,6 +413,7 @@ function ConnectionsTab() {
             avatarUrl={c.user.avatarUrl}
             sub={personSub(c.user)}
             meta={since(c.since) ? `Connected ${since(c.since)}` : null}
+            detail={<SharedPlaces shared={c.shared} />}
             actions={
               <>
                 <Link href={profileHref(c.user)} className={`${QUIET} hidden sm:inline-flex`}>
@@ -385,6 +465,209 @@ function ConnectionsTab() {
           />
         ))}
       </List>
+    </>
+  );
+}
+
+/** A collapsible institution or company: its name and how many of your connections share it. */
+function GroupSection({
+  group,
+  open,
+  onToggle,
+  children,
+}: {
+  group: ConnectionGroup;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panel = useId();
+  return (
+    <li>
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={onToggle}
+          className={`flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted sm:px-5 ${FOCUS}`}
+        >
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}
+            strokeWidth={2.2}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1 break-words text-sm font-semibold text-ink">{group.name}</span>{' '}
+          <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
+            {group.count}
+            <span className="sr-only"> {group.count === 1 ? 'connection' : 'connections'}</span>
+          </span>
+        </button>
+      </h3>
+      <div id={panel} hidden={!open} className="border-t border-line-soft">
+        {open ? children : null}
+      </div>
+    </li>
+  );
+}
+
+function ConnectionsTab() {
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [category, setCategory] = useState<ConnectionCategory | 'all'>('all');
+  const [sort, setSort] = useState<ConnectionSort>('recent');
+  const [summary, setSummary] = useState<ConnectionSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [counted, setCounted] = useState(0);
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  // Groups whose open state the person changed: the first group starts open, the rest closed.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchConnectionsSummary(q || undefined)
+      .then((next) => {
+        if (cancelled) return;
+        setSummary(next);
+        setSummaryError(null);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setSummaryError(getErrorMessage(cause));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [q, counted]);
+
+  const onRemoved = useCallback((connectionId: string) => {
+    setRemoved((current) => new Set(current).add(connectionId));
+    setCounted((n) => n + 1);
+  }, []);
+  const toggle = (key: string) =>
+    setToggled((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  const listKey = `${q}|${sort}`;
+  const searched = q ? `No connections match “${q}”` : null;
+  const chips: Array<[ConnectionCategory | 'all', string, number | null]> = [
+    ['all', 'All', summary?.total ?? null],
+    ...CATEGORY_ORDER.filter((c) => c === category || (summary?.categories[c] ?? 0) > 0).map(
+      (c): [ConnectionCategory, string, number | null] => [c, CATEGORY_LABEL[c], summary?.categories[c] ?? null],
+    ),
+  ];
+
+  let body: ReactNode;
+  if (category === 'all' || category === 'none') {
+    body = (
+      <ConnectionList
+        key={`${category}|${listKey}`}
+        filter={{ category: category === 'none' ? 'none' : undefined, q, sort }}
+        removed={removed}
+        onRemoved={onRemoved}
+        empty={
+          searched ? (
+            <Empty icon={Search} title={searched}>
+              Try a name, username, college or company.
+            </Empty>
+          ) : category === 'none' ? (
+            <Empty icon={Users} title="Everyone here shares a place with you" />
+          ) : (
+            <Empty icon={Users} title="No connections yet" />
+          )
+        }
+      />
+    );
+  } else if (!summary) {
+    body = <ListSkeleton label="Loading your connections…" action />;
+  } else {
+    const groups = summary.groups.filter((g) => g.category === category);
+    body =
+      groups.length === 0 ? (
+        <Empty icon={searched ? Search : category === 'work' ? Briefcase : GraduationCap} title={searched ?? EMPTY_CATEGORY[category]} />
+      ) : (
+        <>
+          <p className="px-4 pt-3 text-xs text-muted sm:px-5">
+            Someone who shares more than one place with you is listed under each.
+            {groups.length >= GROUP_LIMIT ? ` Showing the ${GROUP_LIMIT} largest groups; search to find others.` : null}
+          </p>
+          <ul className="mt-2 divide-y divide-line-soft border-t border-line-soft">
+            {groups.map((g, index) => {
+              const open = (index === 0) !== toggled.has(g.group);
+              return (
+                <GroupSection key={g.group} group={g} open={open} onToggle={() => toggle(g.group)}>
+                  <ConnectionList
+                    key={listKey}
+                    filter={{ category, group: g.group, q, sort }}
+                    removed={removed}
+                    onRemoved={onRemoved}
+                    empty={<p className="px-4 py-5 text-sm text-muted sm:px-5">No one left in this group.</p>}
+                  />
+                </GroupSection>
+              );
+            })}
+          </ul>
+        </>
+      );
+  }
+
+  return (
+    <>
+      <div className="space-y-3 border-b border-line-soft px-4 py-4 sm:px-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search connections</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" strokeWidth={2} aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              maxLength={100}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by name, username, college or company"
+              className="h-11 w-full rounded-xl border border-line-strong bg-white pl-10 pr-3.5 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15"
+            />
+          </label>
+          <div className="sm:w-52">
+            <Select aria-label="Sort connections" value={sort} options={SORTS} onChange={(value) => setSort(value as ConnectionSort)} />
+          </div>
+        </div>
+        <p aria-live="polite" className="min-h-5 text-[13px] text-muted">
+          {summary ? (q ? plural(summary.total, 'connection matches', 'connections match') : plural(summary.total, 'connection', 'connections')) : null}
+        </p>
+        <div
+          role="group"
+          aria-label="Show connections by what you share"
+          className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]"
+        >
+          {chips.map(([value, label, count]) => {
+            const selected = category === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setCategory(value)}
+                className={`inline-flex min-h-[34px] shrink-0 snap-start cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-semibold transition-colors touch:min-h-11 ${FOCUS} ${
+                  selected ? 'border-primary bg-primary-soft text-primary' : 'border-line-strong bg-white text-ink hover:bg-surface-muted'
+                }`}
+              >
+                {label}
+                {count !== null ? ' ' : null}
+                {count !== null ? <span className={`tabular-nums ${selected ? 'text-primary' : 'text-muted'}`}>{count}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <Alert error={summaryError} />
+      {body}
     </>
   );
 }

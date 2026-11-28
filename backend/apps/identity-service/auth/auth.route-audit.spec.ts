@@ -333,6 +333,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/notifications/:id': 'session',
   'PUT /api/notifications/:id/read': 'session',
   'GET /api/relationships/': 'session',
+  'GET /api/relationships/connections': 'session',
+  'GET /api/relationships/connections/summary': 'session',
   'GET /api/relationships/pending': 'session',
   'GET /api/relationships/suggestions': 'session',
   'GET /api/relationships/blocked': 'session',
