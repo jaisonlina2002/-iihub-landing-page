@@ -19,7 +19,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `i2hub-alert-mail.py` | `/usr/local/sbin/` | Writes the alert emails in plain words: what is wrong, what it means for users, what to do (and "Fixed" when it is back). Subject like "I2HUB staging.i2hub.in - URGENT: The website is not answering". |
 | `i2hub-db-backup` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/` | Daily at `02:30 UTC`: `pg_dump -Fc` into `/srv/i2hub/backups/daily/i2hub-YYYYMMDD.dump` (verified with `pg_restore --list`), plus MongoDB dump when `i2hub-mongo` holds app data. Keeps 7 daily and 4 weekly (Sunday) dumps; emails `alerts.i2hub@gmail.com` on failure. |
 | `setup-clamav.sh` | run once as root | The virus scanner, installed on the server (apt `clamav-daemon` + `clamav-freshclam`), not a container. clamd has no network port: it listens only on the socket file `/srv/clamd/clamd.sock` (group `i2hub-scan`, gid 10003), which only `core` and `async` mount. At most 4 scans at once. Logs: `i2hub logs clamav`. |
-| `setup-memory.sh` | run once as root | Memory: `vm.max_map_count` for OpenSearch, a 4 GB swap file as a safety net (`vm.swappiness 10`), and the OpenSearch data folder. Applied 22 Nov 2026. See "Memory budget" below. |
+| `setup-memory.sh` | run once as root | Memory: 4 GB swap file as a safety net (`vm.swappiness 10`). Applied 22 Nov 2026. See "Memory budget" below. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
 Secrets (`/srv/i2hub/config/staging/.env`) and image versions (`images.env`,

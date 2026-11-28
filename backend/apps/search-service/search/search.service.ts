@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+﻿import { createHash } from 'node:crypto';
 
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
@@ -7,16 +7,7 @@ import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { visiblePostSql, viewerScope } from '../../feed-service/posts/post-visibility';
-import { SearchPrivacyService } from './search-privacy.service';
-
-export function isMinor(dateOfBirth: Date | null | undefined): boolean {
-  if (!(dateOfBirth instanceof Date) || Number.isNaN(dateOfBirth.getTime())) return true;
-  const now = new Date();
-  let age = now.getUTCFullYear() - dateOfBirth.getUTCFullYear();
-  const month = now.getUTCMonth() - dateOfBirth.getUTCMonth();
-  if (month < 0 || (month === 0 && now.getUTCDate() < dateOfBirth.getUTCDate())) age -= 1;
-  return age < 18;
-}
+import { isMinor, SearchPrivacyService } from './search-privacy.service';
 
 export const SEARCH_MIN_CHARS = 2;
 /** Post titles/FTS are matched with pg_trgm/tsvector; minimum 3 characters. */
