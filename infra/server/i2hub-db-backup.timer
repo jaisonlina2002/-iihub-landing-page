@@ -1,0 +1,10 @@
+[Unit]
+Description=Run i2hub-db-backup daily at 02:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
