@@ -183,7 +183,7 @@ jobs:
           python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
             || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
 
-            - name: Decide what runs
+      - name: Decide what runs
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
