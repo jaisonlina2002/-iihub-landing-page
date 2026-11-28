@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, Mail, MonitorSmartphone,
+  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, Mail, MessageSquare, MonitorSmartphone,
   ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Lock, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +18,7 @@ import AccountDetailsTiles from "@/features/identity/components/settings/Account
 import DeleteAccountCard from "@/features/identity/components/settings/DeleteAccountCard";
 import EmailsCard from "@/features/identity/components/settings/EmailsCard";
 import NotificationPreferencesCard from "@/features/notification/components/NotificationPreferencesCard";
+import MessagingPreferencesCard from "@/features/messaging/components/MessagingPreferencesCard";
 import SettingsOverview from "@/features/identity/components/settings/SettingsOverview";
 import { formatDate, formatSize } from "@/features/identity/components/settings/format";
 import PreferencesCard from "@/features/identity/components/settings/PreferencesCard";
@@ -50,6 +51,7 @@ const NAV: readonly {
   { id: "account-details", label: "Account Details", Icon: IdCard },
   { id: "emails", label: "Emails", Icon: Mail },
   { id: "privacy-visibility", label: "Privacy & Visibility", Icon: Lock },
+  { id: "message", label: "Message", Icon: MessageSquare },
   { id: "password-security", label: "Password & Security", Icon: ShieldCheck },
   { id: "resume-portfolio", label: "Resume & Portfolio", Icon: FileText },
   { id: "preferences", label: "Preferences", Icon: SlidersHorizontal },
@@ -306,6 +308,8 @@ export default function SettingsPage() {
             </SettingsCard>
 
             <PreferencesCard />
+
+            <MessagingPreferencesCard />
 
             <SettingsCard
               id="help-legal"

@@ -108,6 +108,8 @@ model User {
   conversationsAsHigh    Conversation[]            @relation("ConversationUserHigh")
   conversationMemberships ConversationParticipant[] @relation("ConversationParticipants")
   messagesSent           Message[]                 @relation("MessageSender")
+  messageDeletions       MessageDeletion[]         @relation("MessageDeletionUser")
+  messageAttachments     MessageAttachment[]       @relation("MessageAttachmentUploader")
   messageReportsFiled    MessageReport[]           @relation("MessageReportReporter")
   messageReportsAgainst  MessageReport[]           @relation("MessageReportReported")
   messagingSettings      MessagingSettings?        @relation("UserMessagingSettings")
@@ -1474,6 +1476,7 @@ model Conversation {
   userHigh     User                      @relation("ConversationUserHigh", fields: [userHighId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   participants ConversationParticipant[]
   messages     Message[]
+  attachments  MessageAttachment[]
   reports      MessageReport[]
   
   @@unique([userLowId, userHighId], map: "conversations_direct_pair", where: raw("((kind)::text = 'direct'::text)"))
@@ -1492,13 +1495,16 @@ model ConversationParticipant {
   unreadCount            Int       @default(0) @map("unread_count")
   clearedBefore          DateTime? @map("cleared_before") @db.Timestamptz
   hidden                 Boolean   @default(false)
+  muted                  Boolean   @default(false)
+  archived               Boolean   @default(false)
   lastMessageAt          DateTime? @map("last_message_at") @db.Timestamptz
   
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user         User         @relation("ConversationParticipants", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([conversationId, userId])
-  @@index([userId, lastMessageAt(sort: Desc), conversationId(sort: Desc)], map: "conversation_participants_inbox", where: raw("(hidden = false)"))
+  @@index([userId, lastMessageAt(sort: Desc), conversationId(sort: Desc)], map: "conversation_participants_inbox", where: raw("(hidden = false AND archived = false)"))
+  @@index([userId, archived], map: "conversation_participants_archived")
   @@map("conversation_participants")
 }
 
@@ -1513,13 +1519,53 @@ model Message {
   held           Boolean  @default(false)
   flags          String[] @default([]) @db.VarChar(30)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  editedAt       DateTime? @map("edited_at") @db.Timestamptz
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz
   
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  deletions    MessageDeletion[]
+  attachments  MessageAttachment[]
 
   @@unique([senderId, clientMsgId], map: "messages_sender_client_id")
   @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)], map: "messages_thread")
   @@map("messages")
+}
+
+/// A message hidden for one participant only ("Delete for me").
+model MessageDeletion {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user    User    @relation("MessageDeletionUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([messageId, userId])
+  @@index([userId], map: "message_deletions_user")
+  @@map("message_deletions")
+}
+
+/// A file shared in a chat, validated with the platform upload guard.
+model MessageAttachment {
+  id            String   @id @db.Uuid
+  conversationId String  @map("conversation_id") @db.Uuid
+  uploaderId    String   @map("uploader_id") @db.Uuid
+  messageId     String?  @map("message_id") @db.Uuid
+  fileName      String   @map("file_name") @db.VarChar(255)
+  contentType   String   @map("content_type") @db.VarChar(120)
+  sizeBytes     Int      @map("size_bytes")
+  storageRef    String   @map("storage_ref") @db.VarChar(255)
+  scanStatus    String   @default("clean") @map("scan_status") @db.VarChar(12)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  uploader     User         @relation("MessageAttachmentUploader", fields: [uploaderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  message      Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([conversationId, createdAt(sort: Desc)], map: "message_attachments_thread")
+  @@index([messageId], map: "message_attachments_message")
+  @@map("message_attachments")
 }
 
 /// A report with a snapshot of the reported messages. Kept 1 year after closing.
@@ -1554,6 +1600,14 @@ model MessagingSettings {
   replyWindowEnabled Boolean  @default(false) @map("reply_window_enabled")
   replyDays          Int      @default(3) @map("reply_days") @db.SmallInt
   weeklySlots        Int      @default(10) @map("weekly_slots") @db.SmallInt
+  readReceipts       Boolean  @default(true) @map("read_receipts")
+  typingIndicators   Boolean  @default(true) @map("typing_indicators")
+  suggestions        Boolean  @default(false)
+  nudges             Boolean  @default(false)
+  focusedInbox       Boolean  @default(false) @map("focused_inbox")
+  postContext        Boolean  @default(true) @map("post_context")
+  senderScope        String   @default("connections") @map("sender_scope") @db.VarChar(16)
+  autoArchiveDays    Int      @default(0) @map("auto_archive_days") @db.SmallInt
   updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
   
   user User @relation("UserMessagingSettings", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)

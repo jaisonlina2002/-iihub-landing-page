@@ -1,4 +1,4 @@
-import { apiClient } from '../../../shared/api-client/client';
+import { API_BASE_URL, apiClient } from '../../../shared/api-client/client';
 
 /**
  * Calls to messaging-service (backend/apps/messaging-service). Sends go over
@@ -36,8 +36,14 @@ export const REPORT_REASONS = [
 ] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number]['id'];
 
+export const CHAT_FILE_MAX_BYTES = 20 * 1024 * 1024;
+export const CHAT_DOC_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'rtf', 'odt', 'odp', 'ods', 'csv'] as const;
+export const CHAT_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'] as const;
+
 export const MESSAGE_MAX = 2000;
 export const REQUEST_ASK_MAX = 300;
+/** Keep in step with the backend edit window. */
+export const MESSAGE_EDIT_WINDOW_MS = 60_000;
 
 export function purposeLabel(id: string | null | undefined): string | null {
   return PURPOSES.find((p) => p.id === id)?.label ?? null;
@@ -51,6 +57,14 @@ export interface ChatPerson {
   deleted: boolean;
 }
 
+export interface ChatAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -61,6 +75,12 @@ export interface ChatMessage {
   flags: string[];
   held: boolean;
   createdAt: string;
+  /** Files shared with this message. */
+  attachments?: ChatAttachment[];
+  /** The sender edited this message inside the 60-second window. */
+  edited?: boolean;
+  /** Unsent for everyone (body is a placeholder). */
+  deleted?: boolean;
   /** Client-only: still on its way, or failed to send. */
   pending?: 'sending' | 'failed';
 }
@@ -129,6 +149,14 @@ export interface MessagingSettings {
   replyWindowEnabled: boolean;
   replyDays: number;
   weeklySlots: number;
+  readReceipts: boolean;
+  typingIndicators: boolean;
+  suggestions: boolean;
+  nudges: boolean;
+  focusedInbox: boolean;
+  postContext: boolean;
+  senderScope: 'connections' | 'ecosystem';
+  autoArchiveDays: 0 | 30 | 60 | 90;
   isMentor: boolean;
 }
 
@@ -165,9 +193,43 @@ export async function startConversation(input: {
   return data;
 }
 
-export async function sendMessage(conversationId: string, clientMsgId: string, body: string): Promise<ChatMessage> {
-  const { data } = await apiClient.post(`${BASE}/conversations/${conversationId}/messages`, { clientMsgId, body });
+export async function sendMessage(
+  conversationId: string,
+  clientMsgId: string,
+  body: string,
+  attachmentIds: string[] = [],
+): Promise<ChatMessage> {
+  const { data } = await apiClient.post(`${BASE}/conversations/${conversationId}/messages`, { clientMsgId, body, attachmentIds });
   return data as ChatMessage;
+}
+
+export async function uploadChatAttachment(conversationId: string, file: File): Promise<ChatAttachment> {
+  const form = new FormData();
+  form.append('file', file);
+  const { data } = await apiClient.post(`${BASE}/conversations/${conversationId}/attachments`, form);
+  return data.attachment as ChatAttachment;
+}
+
+export function chatAttachmentUrl(conversationId: string, attachmentId: string): string {
+  return `${API_BASE_URL}${BASE}/conversations/${conversationId}/attachments/${attachmentId}/file`;
+}
+
+export async function editMessage(conversationId: string, messageId: string, body: string): Promise<ChatMessage> {
+  const { data } = await apiClient.patch(`${BASE}/conversations/${conversationId}/messages/${messageId}`, { body });
+  return data as ChatMessage;
+}
+
+export async function deleteMessage(
+  conversationId: string,
+  messageId: string,
+  scope: 'for_me' | 'for_everyone',
+): Promise<{ messageId: string; scope: 'for_me' | 'for_everyone' }> {
+  const { data } = await apiClient.delete(`${BASE}/conversations/${conversationId}/messages/${messageId}`, { data: { scope } });
+  return data;
+}
+
+export async function sendTyping(conversationId: string, typing: boolean): Promise<void> {
+  await apiClient.post(`${BASE}/conversations/${conversationId}/typing`, { typing });
 }
 
 export async function markRead(conversationId: string, upToId: string): Promise<number> {
@@ -176,6 +238,8 @@ export async function markRead(conversationId: string, upToId: string): Promise<
 }
 
 export const clearChat = (id: string) => apiClient.post(`${BASE}/conversations/${id}/clear`);
+export const toggleMute = (id: string) => apiClient.post(`${BASE}/conversations/${id}/mute`);
+export const toggleArchive = (id: string) => apiClient.post(`${BASE}/conversations/${id}/archive`);
 export const acceptRequest = (id: string) => apiClient.post(`${BASE}/conversations/${id}/accept`);
 export const declineRequest = (id: string, reason: DeclineReason) => apiClient.post(`${BASE}/conversations/${id}/decline`, { reason });
 export const reportConversation = (id: string, reason: ReportReason, note?: string) =>

@@ -42,6 +42,15 @@ describe('Settings page', () => {
       if (/\/api\/auth\/me$/.test(url)) {
         return reply(200, { fullName: 'Asha Rao', email: 'asha@example.in', emailVerified: true, authProvider: 'email', hasPassword: true, createdAt: '' });
       }
+      if (/\/api\/messaging\/settings$/.test(url)) {
+        return reply(200, {
+          dmPolicy: 'connections', showPresence: false, emailAlerts: false,
+          replyWindowEnabled: false, replyDays: 3, weeklySlots: 10,
+          readReceipts: true, typingIndicators: true, suggestions: false, nudges: false,
+          focusedInbox: false, postContext: true, senderScope: 'connections', autoArchiveDays: 0,
+          isMentor: false,
+        });
+      }
       return reply(404, {});
     });
   });

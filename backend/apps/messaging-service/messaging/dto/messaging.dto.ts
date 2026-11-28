@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 import {
   DECLINE_REASONS,
@@ -8,12 +8,15 @@ import {
   MESSAGE_MAX,
   PURPOSES,
   REPORT_NOTE_MAX,
+  AUTO_ARCHIVE_DAYS,
   REPORT_REASONS,
+  SENDER_SCOPES,
   THREAD_LIMIT_MAX,
   type DeclineReason,
   type DmPolicy,
   type Purpose,
   type ReportReason,
+  type SenderScope,
 } from '../messaging.constants';
 
 export class InboxQueryDto {
@@ -43,7 +46,21 @@ export class StartConversationDto {
 
 export class SendMessageDto {
   @IsUUID() clientMsgId!: string;
+  @IsOptional() @IsString() @MinLength(0) @MaxLength(MESSAGE_MAX) body?: string;
+  /** Ids returned by the chat upload route, max five. */
+  @IsOptional() @IsArray() @IsUUID(undefined, { each: true }) attachmentIds?: string[];
+}
+
+export class EditMessageDto {
   @IsString() @MinLength(1) @MaxLength(MESSAGE_MAX) body!: string;
+}
+
+export class DeleteMessageDto {
+  @IsIn(['for_me', 'for_everyone']) scope!: 'for_me' | 'for_everyone';
+}
+
+export class TypingDto {
+  @IsBoolean() typing!: boolean;
 }
 
 export class ReadDto {
@@ -66,4 +83,12 @@ export class MessagingSettingsDto {
   @IsOptional() @IsBoolean() replyWindowEnabled?: boolean;
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(14) replyDays?: number;
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(50) weeklySlots?: number;
+  @IsOptional() @IsBoolean() readReceipts?: boolean;
+  @IsOptional() @IsBoolean() typingIndicators?: boolean;
+  @IsOptional() @IsBoolean() suggestions?: boolean;
+  @IsOptional() @IsBoolean() nudges?: boolean;
+  @IsOptional() @IsBoolean() focusedInbox?: boolean;
+  @IsOptional() @IsBoolean() postContext?: boolean;
+  @IsOptional() @IsIn([...SENDER_SCOPES]) senderScope?: SenderScope;
+  @Type(() => Number) @IsOptional() @IsInt() @IsIn([...AUTO_ARCHIVE_DAYS]) autoArchiveDays?: number;
 }

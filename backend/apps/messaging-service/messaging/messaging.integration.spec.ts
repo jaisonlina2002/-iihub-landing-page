@@ -103,6 +103,7 @@ describeDb('Messaging (real database)', () => {
     } as unknown as RelationshipsService;
     messaging = new MessagingService(
       prisma,
+      {} as never, // ObjectStorage: attachment routes are covered separately.
       redis,
       new RateLimitService(redis),
       module.get(MessagingContextService),

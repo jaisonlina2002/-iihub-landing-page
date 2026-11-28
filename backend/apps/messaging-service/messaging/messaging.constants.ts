@@ -51,8 +51,20 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 export const DM_POLICIES = ['connections', 'verified'] as const;
 export type DmPolicy = (typeof DM_POLICIES)[number];
 
+/** Who may start a new direct message with you. */
+export const SENDER_SCOPES = ['connections', 'ecosystem'] as const;
+export type SenderScope = (typeof SENDER_SCOPES)[number];
+
+/** Auto-archive choices: 0 is off. */
+export const AUTO_ARCHIVE_DAYS = [0, 30, 60, 90] as const;
+
 /** Presence is a Redis key with this TTL, refreshed by the messages page while open. */
 export const PRESENCE_TTL_SECONDS = 90;
+
+/** A sender may edit their own message for this long after it was sent. */
+export const MESSAGE_EDIT_WINDOW_MS = 60 * 1000;
+/** Text left behind when a message is unsent for everyone. */
+export const DELETED_MESSAGE_BODY = 'This message was deleted.';
 
 /** Socket events (sent on the user's existing notifications room). */
 export const CHAT_EVENTS = {
@@ -61,6 +73,9 @@ export const CHAT_EVENTS = {
   CONVERSATION: 'chat:conversation',
   REVOKED: 'chat:revoked',
   UNREAD: 'chat:unread',
+  TYPING: 'chat:typing',
+  EDITED: 'chat:edited',
+  DELETED: 'chat:deleted',
 } as const;
 
 /** The one answer for every refusal, so a block or a setting is never revealed. */

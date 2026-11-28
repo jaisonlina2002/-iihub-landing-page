@@ -165,6 +165,9 @@ export const USER_ACTIONS = [
   'chat_request_accept',
   'chat_request_decline',
   'chat_block',
+  'chat_message_edit',
+  'chat_message_delete_for_me',
+  'chat_message_unsend',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
