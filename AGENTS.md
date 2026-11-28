@@ -70,8 +70,8 @@ feature" in the pull request. In short:
   and what is inside. Update it when you add, move or remove files; CI
   (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
-- **Local vs CI tests:** If a test or check is small and this laptop can handle it, run it locally first, then push to CI. Use CI for heavy/full suites, Docker-backed DB integration tests, benchmarks, or anything the local environment cannot handle. Examples of local-first checks: lint, `npx tsc --noEmit`, `check-readmes.mjs`, and small targeted unit tests.
-- Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
+- **Local vs CI tests:** This laptop cannot run tsc or tests reliably (disk/RAM constrained). Locally run only lint and `node scripts/check-readmes.mjs`. CI's fast job runs the typecheck; push to CI for typecheck, tests, builds, and Docker/DB work.
+- Web gates on CI: `npx tsc --noEmit`, `npx jest`, `next lint`. Local-first web checks: lint and README checks only.
 - Money and post-visibility rules each live in **one** function — change them
   there, not at call sites.
 - Never commit or push without an explicit go-ahead. No AI attribution in commit
