@@ -342,7 +342,11 @@ export class GoogleAuthService {
       userAgent: context.userAgent,
       ipAddress: context.ipAddress,
     });
-    const tokens = await this.sessions.createSession(userId, device.deviceHash, { rememberMe });
+    const tokens = await this.sessions.createSession(
+      userId,
+      device.deviceHash,
+      ...(rememberMe ? [{ rememberMe: true }] : []),
+    );
     // M2-6-16B: tell the person if this sign-in signed another session out.
     await this.evictions.notify(userId, tokens.evictedSessionIds);
     await this.audit.logAction({

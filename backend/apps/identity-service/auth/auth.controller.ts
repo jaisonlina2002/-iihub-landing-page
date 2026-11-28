@@ -173,9 +173,11 @@ export class AuthController {
         userAgent: request.headers['user-agent'],
         ipAddress: request.ip,
       });
-      const tokens = await this.sessionService.createSession(user.userId, device.deviceHash, {
-        rememberMe: loginDto.rememberMe === true,
-      });
+      const tokens = await this.sessionService.createSession(
+        user.userId,
+        device.deviceHash,
+        ...(loginDto.rememberMe === true ? [{ rememberMe: true }] : []),
+      );
       // M2-6-16B: if this sign-in pushed the person past three devices, tell
       // them which session was signed out.
       await this.evictions.notify(user.userId, tokens.evictedSessionIds);
@@ -412,9 +414,11 @@ export class AuthController {
       ipAddress: request.ip,
     });
     const deviceRemembered = verifyOtpDto.rememberMe === true;
-    const tokens = await this.sessionService.createSession(account.id, device.deviceHash, {
-      rememberMe: deviceRemembered,
-    });
+    const tokens = await this.sessionService.createSession(
+      account.id,
+      device.deviceHash,
+      ...(deviceRemembered ? [{ rememberMe: true }] : []),
+    );
     await this.evictions.notify(account.id, tokens.evictedSessionIds);
 
     await this.audit.logAction({
