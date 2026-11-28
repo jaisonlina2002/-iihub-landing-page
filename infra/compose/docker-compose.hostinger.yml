@@ -101,11 +101,13 @@ x-backend-env: &backend-env
   NATS_URL: nats://nats:4222
   NATS_TOKEN: ${NATS_TOKEN:?Set NATS_TOKEN in .env (openssl rand -hex 32)}
   # Search engine (OpenSearch), private on search-net. The engine is off when
-  # OPENSEARCH_URL is empty; search then uses PostgreSQL. The same password is
-  # the container's initial admin password, so set it before the first start.
+  # OPENSEARCH_URL is empty; search then uses PostgreSQL. `-` (not `:-`) keeps an
+  # empty OPENSEARCH_URL= from .env, so the engine can be switched off there.
+  # The same password is the container's initial admin password, so set it
+  # before the first start.
   # TLS_INSECURE is for the image's demo certificate on this single node only:
   # production must mount a real CA and leave it false.
-  OPENSEARCH_URL: ${OPENSEARCH_URL:-https://opensearch:9200}
+  OPENSEARCH_URL: ${OPENSEARCH_URL-https://opensearch:9200}
   OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
   OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (must include uppercase, lowercase, a digit, and a .env-safe special character such as -)}
   OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
