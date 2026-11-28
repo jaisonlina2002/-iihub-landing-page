@@ -8,6 +8,7 @@ Search plans and the measurement of today's search. Current decisions: OpenSearc
 
 | Name | What it is |
 |---|---|
+| `postgres-search-behaviour.md` | Current PostgreSQL/OpenSearch search behaviour: baseline/count capture, query path, relevance caveats, rollout recommendation, and final decision status. |
 | `search-production-plan.md` | The current plan: decisions, architecture, privacy, release steps, metrics and the Step 1 baseline. |
 | `search-read-model.md` | Phase 1: document shapes, strict mappings, event subjects, the indexer in `async`, privacy and failure rules. |
 | `search-ops.md` | Release 1 ops: DLQ inspect/replay, reconciliation, metrics/alerts, and versioned index alias swap. |
