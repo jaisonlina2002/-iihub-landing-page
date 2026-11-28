@@ -29,9 +29,10 @@ describe('MessagingAttachmentScanService', () => {
       remove: jest.fn<(area: string, key: string) => Promise<void>>().mockResolvedValue(undefined),
     };
     const scanner = {
-      scanStream: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(
+      scan: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(verdict),
+      scanWithEvidence: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(
         verdict === 'clean'
-          ? { verdict: 'clean', engine: 'ClamAV' }
+          ? { verdict: 'clean', detection: null, engine: 'ClamAV' }
           : { verdict: 'infected', detection: 'Eicar-Test-Signature', engine: 'ClamAV' },
       ),
     };
