@@ -1,15 +1,15 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Decides what one CI run checks (step "Decide what runs" in .github/workflows/ci.yml).
 
 The rule, per branch:
   - Compare with the LAST GREEN CI run (of this branch, or the green run on any
-    branch with the fewest changed files) — not with the previous push. Green
+    branch with the fewest changed files) â€” not with the previous push. Green
     last time: only what changed since then is checked. Red last time:
     everything since the last green run is checked again, until it passes.
   - Each part (backend, frontend, gateway) runs only when its files changed.
   - Tests: the ones related to the changed files, plus the audit tests, unless
     a change affects everything (dependencies, test set-up, database library,
-    CI itself, or no green run) — then the full suite runs.
+    CI itself, or no green run) â€” then the full suite runs.
   - A migration/schema change alone gets a database check (apply every
     migration to an empty database, validate the schema, check for drift, tsc,
     related tests and the tests of the tables' owner services) instead of the
@@ -20,7 +20,7 @@ The rule, per branch:
   - Started by hand with "full": everything.
 
 Writes to $GITHUB_OUTPUT: backend=none|related|full, frontend=none|related|full,
-gateway=true|false, coverage=true|false, dbcheck=true|false. Changed source
+gateway=true|false, coverage=true|false, dbcheck=true|false, container=true|false. Changed source
 files are written to $RUNNER_TEMP/ci-{backend,frontend,changed}-files.txt.
 Standard library only. Importable by scripts/test_ci_plan.py.
 """
@@ -226,31 +226,33 @@ def decide(paths, root='.'):
         coverage = coverage or any(is_auth(f) and not is_spec(f) for f in paths)
 
     exists = lambda p: os.path.isfile(os.path.join(root, p))
+    container = backend != 'none' or 'backend/Dockerfile' in paths
     return {
         'backend': backend, 'frontend': frontend, 'gateway': gateway,
-        'coverage': coverage, 'dbcheck': dbcheck,
+        'coverage': coverage, 'dbcheck': dbcheck, 'container': container,
         'backend_files': [p for p in backend_src if exists(os.path.join('backend', p))],
         'frontend_files': [p for p in frontend_src if exists(os.path.join('frontend/web', p))],
     }
 
 
 def write_plan(why, backend='none', frontend='none', gateway=False, coverage=False, dbcheck=False,
-               backend_files=(), frontend_files=(), changed=None, base=None, base_of=None):
+               container=False, backend_files=(), frontend_files=(), changed=None, base=None, base_of=None):
     """changed: files still present for the secret scan; None = scan everything."""
     with open(ENV['GITHUB_OUTPUT'], 'a') as out:
         out.write(f"backend={backend}\nfrontend={frontend}\ngateway={str(gateway).lower()}\n"
-                  f"coverage={str(coverage).lower()}\ndbcheck={str(dbcheck).lower()}\n")
+                  f"coverage={str(coverage).lower()}\ndbcheck={str(dbcheck).lower()}\n"
+                  f"container={str(container).lower()}\n")
     lists = (('backend', backend_files), ('frontend', frontend_files),
              ('changed', ['ALL'] if changed is None else changed))
     for name, files in lists:
         with open(os.path.join(ENV.get('RUNNER_TEMP', '/tmp'), f'ci-{name}-files.txt'), 'w') as f:
             f.write('\n'.join(files) + ('\n' if files else ''))
     print(f'PLAN backend={backend} frontend={frontend} gateway={str(gateway).lower()} '
-          f'coverage={str(coverage).lower()} dbcheck={str(dbcheck).lower()} - {why}')
+          f'coverage={str(coverage).lower()} dbcheck={str(dbcheck).lower()} container={str(container).lower()} - {why}')
     with open(os.path.join(ENV.get('RUNNER_TEMP', '/tmp'), 'ci-plan.json'), 'w') as out:
         json.dump({
             'backend': backend, 'frontend': frontend, 'gateway': bool(gateway),
-            'coverage': bool(coverage), 'dbcheck': bool(dbcheck), 'why': why,
+            'coverage': bool(coverage), 'dbcheck': bool(dbcheck), 'container': bool(container), 'why': why,
             'backend_files': len(backend_files), 'frontend_files': len(frontend_files),
             'scanned': None if changed is None else len(changed),
             'base': base, 'base_of': base_of, 'run_id': ENV.get('GITHUB_RUN_ID'),
@@ -292,7 +294,7 @@ def main():
     pr_base = ENV.get('PR_BASE', '')
 
     if ENV.get('FULL', '').lower() == 'true':
-        write_plan('started by hand with full=true', 'full', 'full', True, dbcheck=True)
+        write_plan('started by hand with full=true', 'full', 'full', True, dbcheck=True, container=True)
 
     all_runs = passed_runs()
     if event != 'pull_request':
@@ -330,10 +332,10 @@ def main():
         files = changed_since(base, sha)
     if base is None:
         write_plan(f'no green run of {branch or "this branch"} or development to compare with: full CI',
-                   'full', 'full', True)
+                   'full', 'full', True, container=True)
 
     if files is None:
-        write_plan(f'cannot compare with {base[:12]}: full CI', 'full', 'full', True)
+        write_plan(f'cannot compare with {base[:12]}: full CI', 'full', 'full', True, container=True)
     print(f'Compared with {base[:12]}; {len(files)} file(s) changed:')
     paths = set()
     for name, status, previous in files:
@@ -346,7 +348,7 @@ def main():
     write_plan(
         f'changes since green run {base[:12]}',
         backend=plan['backend'], frontend=plan['frontend'], gateway=plan['gateway'],
-        coverage=plan['coverage'], dbcheck=plan['dbcheck'],
+        coverage=plan['coverage'], dbcheck=plan['dbcheck'], container=plan['container'],
         backend_files=plan['backend_files'], frontend_files=plan['frontend_files'],
         changed=sorted(p for p in paths if os.path.isfile(p)),
         base=base,
@@ -355,3 +357,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

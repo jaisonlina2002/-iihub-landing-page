@@ -541,6 +541,96 @@ jobs:
           npm run build
           DATABASE_URL="postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test" REDIS_HOST="localhost" REDIS_PORT="6379" npm run test:graphql-e2e --if-present
 
+      - name: "Backend: Real container start check (http & worker)"
+        id: be_container
+        if: ${{ !cancelled() && steps.be_build.outcome == 'success' && steps.decide.outputs.container == 'true' }}
+        run: |
+          set -euo pipefail
+          IMAGE_TAG="i2hub-backend-ci:${{ github.run_id }}"
+          HTTP_CTR="ci-backend-http-${{ github.run_id }}"
+          WORKER_CTR="ci-backend-worker-${{ github.run_id }}"
+          cleanup() {
+            docker rm -f "$HTTP_CTR" "$WORKER_CTR" >/dev/null 2>&1 || true
+            docker rmi -f "$IMAGE_TAG" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build -f backend/Dockerfile --target production -t "$IMAGE_TAG" .
+
+          COMMON_ARGS=(
+            --network host
+            --read-only
+            --user 10001:10001
+            --cap-drop ALL
+            --security-opt no-new-privileges:true
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m
+            -e NODE_ENV=production
+            -e PORT=14000
+            -e DATABASE_URL=postgresql://aems_user:aems_password@127.0.0.1:5432/iihub_aems_test
+            -e REDIS_HOST=127.0.0.1
+            -e REDIS_PORT=6379
+            -e MONGODB_URL=mongodb://127.0.0.1:27017
+            -e MONGO_DB=iihub_ci_test
+            -e JWT_SECRET=ci-only-jwt-secret-not-used-in-any-real-environment
+            -e JWT_EXPIRES_IN=30m
+            -e MEDIA_ROOT=/tmp/media/i2hub
+            -e POST_ATTACHMENTS_DIR=/tmp/media/i2hub
+            -e MEDIA_ENCRYPTION=off
+            -e MALWARE_SCANNER=off
+          )
+
+          check_http() {
+            echo "Starting production backend container (APP_ROLE=http)..."
+            docker run -d --name "$HTTP_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=http "$IMAGE_TAG" >/dev/null
+            ready=0
+            for _ in $(seq 1 60); do
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$HTTP_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::http container exited before becoming healthy."
+                docker logs --tail 100 "$HTTP_CTR" || true
+                return 1
+              fi
+              code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:14000/health || echo 000)
+              if [ "$code" = "200" ]; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "::error::http container did not return GET /health 200 within 60s."
+              docker logs --tail 100 "$HTTP_CTR" || true
+              return 1
+            fi
+            echo "http container healthy (GET /health -> 200)."
+          }
+
+          check_worker() {
+            echo "Starting production backend container (APP_ROLE=worker)..."
+            docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker -e PORT=14001 "$IMAGE_TAG" >/dev/null
+            for _ in $(seq 1 5); do
+              sleep 2
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$WORKER_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::worker container exited within 10s."
+                docker logs --tail 100 "$WORKER_CTR" || true
+                return 1
+              fi
+            done
+            echo "worker container stayed up for 10s."
+          }
+
+          check_http >"$RUNNER_TEMP/be-http.log" 2>&1 &
+          pid_http=$!
+          check_worker >"$RUNNER_TEMP/be-worker.log" 2>&1 &
+          pid_worker=$!
+
+          rc_http=0; rc_worker=0
+          wait "$pid_http" || rc_http=$?
+          wait "$pid_worker" || rc_worker=$?
+          cat "$RUNNER_TEMP/be-http.log" "$RUNNER_TEMP/be-worker.log"
+          if [ "$rc_http" -ne 0 ] || [ "$rc_worker" -ne 0 ]; then
+            exit 1
+          fi
+
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
