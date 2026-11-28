@@ -28,6 +28,7 @@ import CoverPicker from "./CoverPicker";
 import { editProfileSection, type ProfileSection } from "./profileEvents";
 import { useMe } from "../../../shared/session/useMe";
 import VerifiedTick from "@/shared/ui/VerifiedTick";
+import { safeHttpUrl } from "@shared/validation/auth";
 
 /**
  * The cards of the prototype's "My Profile" side panel: the profile card
@@ -222,10 +223,12 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
         <OtherSection id="other-panel-links" title="Links" Icon={Link2}>
           <ul aria-label="Links" className="flex flex-wrap gap-2">
             {links.map((link) => {
+              const safeLink = safeHttpUrl(link.url);
+              if (!safeLink) return null;
               const MetaIcon = LINK_ICONS[link.label] ?? Globe;
               return (
-                <li key={link.url}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
+                <li key={safeLink}>
+                  <a href={safeLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                     <MetaIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                     {link.label}
                     <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />
@@ -417,10 +420,10 @@ function EntryList({ items, empty, section, cta, loading }: { items: TimelineIte
                     {project.projectRole ? <span className="font-medium text-slate-500"> · {project.projectRole}</span> : null}
                   </p>
                   {project.techStack ? <p className="text-xs text-slate-500">{project.techStack}</p> : null}
-                  {project.projectUrl || project.githubUrl ? (
+                  {safeHttpUrl(project.projectUrl) || safeHttpUrl(project.githubUrl) ? (
                     <p className="flex gap-2 text-xs font-bold">
-                      {project.projectUrl ? <a href={project.projectUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">Project</a> : null}
-                      {project.githubUrl ? <a href={project.githubUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">GitHub</a> : null}
+                      {safeHttpUrl(project.projectUrl) ? <a href={safeHttpUrl(project.projectUrl)!} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">Project</a> : null}
+                      {safeHttpUrl(project.githubUrl) ? <a href={safeHttpUrl(project.githubUrl)!} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">GitHub</a> : null}
                     </p>
                   ) : null}
                 </li>
@@ -707,20 +710,20 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 <SkeletonLine className="h-8 w-28" soft />
                 <SkeletonLine className="h-8 w-24" soft />
               </div>
-            ) : me && (me.linkedin || me.portfolio) ? (
+            ) : me && (safeHttpUrl(me.linkedin) || safeHttpUrl(me.portfolio)) ? (
               <ul className="flex flex-wrap gap-2">
-                {me.linkedin ? (
+                {safeHttpUrl(me.linkedin) ? (
                   <li>
-                    <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
+                    <a href={safeHttpUrl(me.linkedin)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Contact className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       LinkedIn
                       <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />
                     </a>
                   </li>
                 ) : null}
-                {me.portfolio ? (
+                {safeHttpUrl(me.portfolio) ? (
                   <li>
-                    <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
+                    <a href={safeHttpUrl(me.portfolio)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Globe className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       Website
                       <ExternalLink className="h-3 w-3 text-muted" strokeWidth={2} aria-hidden="true" />

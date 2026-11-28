@@ -522,3 +522,31 @@ export function resolvePostAuthPath(
 ): string {
   return isSafeInternalPath(callbackUrl) ? (callbackUrl as string) : fallback;
 }
+
+/**
+ * Returns `value` (trimmed) only when it parses as an `http:` or `https:` URL.
+ * Rejects `javascript:`, `data:`, `vbscript:`, relative paths, and malformed
+ * values so untrusted profile/post links cannot inject script URIs into `<a href>`.
+ */
+export function safeHttpUrl(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Allows either a safe in-app path (`/path`) or an `http:` / `https:` URL.
+ * Used before imperative browser navigation (`window.location.assign`).
+ */
+export function safeNavigationUrl(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  if (isSafeInternalPath(trimmed)) return trimmed;
+  return safeHttpUrl(trimmed);
+}

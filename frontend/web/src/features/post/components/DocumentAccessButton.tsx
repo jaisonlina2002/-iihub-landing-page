@@ -12,11 +12,14 @@ import {
 } from "@/features/post/api/document-access";
 import { attachmentUrl } from "@/features/feed/api/feed";
 import { formatDateTime } from "@/shared/utils/preferences";
+import { safeNavigationUrl } from "@shared/validation/auth";
 
 /** Where the browser goes to fetch the file; a seam for tests (jsdom cannot navigate). */
 export const navigation = {
   go(url: string) {
-    window.location.assign(url);
+    const safe = safeNavigationUrl(url);
+    if (!safe) return;
+    window.location.assign(safe);
   },
 };
 
