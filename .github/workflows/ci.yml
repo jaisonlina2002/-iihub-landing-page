@@ -543,7 +543,7 @@ jobs:
 
       - name: "Backend: Real container start check (http & worker)"
         id: be_container
-        if: ${{ !cancelled() && steps.be_build.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_build.outcome == 'success' && steps.decide.outputs.container == 'true' }}
         run: |
           set -euo pipefail
           IMAGE_TAG="i2hub-backend-ci:${{ github.run_id }}"
@@ -579,43 +579,57 @@ jobs:
             -e MALWARE_SCANNER=off
           )
 
-          echo "Starting production backend container (APP_ROLE=http)..."
-          docker run -d --name "$HTTP_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=http "$IMAGE_TAG" >/dev/null
-
-          ready=0
-          for _ in $(seq 1 60); do
-            if ! [ "$(docker inspect -f '{{.State.Running}}' "$HTTP_CTR" 2>/dev/null || echo false)" = "true" ]; then
-              echo "::error::http container exited before becoming healthy."
+          check_http() {
+            echo "Starting production backend container (APP_ROLE=http)..."
+            docker run -d --name "$HTTP_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=http "$IMAGE_TAG" >/dev/null
+            ready=0
+            for _ in $(seq 1 60); do
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$HTTP_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::http container exited before becoming healthy."
+                docker logs --tail 100 "$HTTP_CTR" || true
+                return 1
+              fi
+              code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:14000/health || echo 000)
+              if [ "$code" = "200" ]; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "::error::http container did not return GET /health 200 within 60s."
               docker logs --tail 100 "$HTTP_CTR" || true
-              exit 1
+              return 1
             fi
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:14000/health || echo 000)
-            if [ "$code" = "200" ]; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "$ready" -ne 1 ]; then
-            echo "::error::http container did not return GET /health 200 within 60s."
-            docker logs --tail 100 "$HTTP_CTR" || true
+            echo "http container healthy (GET /health -> 200)."
+          }
+
+          check_worker() {
+            echo "Starting production backend container (APP_ROLE=worker)..."
+            docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker "$IMAGE_TAG" >/dev/null
+            for _ in $(seq 1 5); do
+              sleep 2
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$WORKER_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::worker container exited within 10s."
+                docker logs --tail 100 "$WORKER_CTR" || true
+                return 1
+              fi
+            done
+            echo "worker container stayed up for 10s."
+          }
+
+          check_http >"$RUNNER_TEMP/be-http.log" 2>&1 &
+          pid_http=$!
+          check_worker >"$RUNNER_TEMP/be-worker.log" 2>&1 &
+          pid_worker=$!
+
+          rc_http=0; rc_worker=0
+          wait "$pid_http" || rc_http=$?
+          wait "$pid_worker" || rc_worker=$?
+          cat "$RUNNER_TEMP/be-http.log" "$RUNNER_TEMP/be-worker.log"
+          if [ "$rc_http" -ne 0 ] || [ "$rc_worker" -ne 0 ]; then
             exit 1
           fi
-          echo "http container healthy (GET /health -> 200)."
-          docker rm -f "$HTTP_CTR" >/dev/null 2>&1 || true
-
-          echo "Starting production backend container (APP_ROLE=worker)..."
-          docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker "$IMAGE_TAG" >/dev/null
-
-          for _ in $(seq 1 10); do
-            sleep 2
-            if ! [ "$(docker inspect -f '{{.State.Running}}' "$WORKER_CTR" 2>/dev/null || echo false)" = "true" ]; then
-              echo "::error::worker container exited within 20s."
-              docker logs --tail 100 "$WORKER_CTR" || true
-              exit 1
-            fi
-          done
-          echo "worker container stayed up for 20s."
 
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)
