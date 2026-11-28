@@ -27,6 +27,7 @@ import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/features/iden
 import { SessionsCard } from "@/features/identity/components/settings/SessionsCard";
 import { getStoredResume, type StoredResume } from "@/features/profile/api/profileSetup";
 import { displayMessage } from "@shared/api/user-message";
+import { safeHttpUrl } from "@shared/validation/auth";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/features/wallet/credits";
 import { usePrivacySettings } from "@/features/profile/usePrivacySettings";
 
@@ -294,13 +295,13 @@ export default function SettingsPage() {
                         : "Upload one in My profile and its details fill the empty parts of your profile."
                   }
                 />
-                {me && (me.linkedin || me.portfolio) ? (
+                {me && (safeHttpUrl(me.linkedin) || safeHttpUrl(me.portfolio)) ? (
                   <div className="flex flex-wrap gap-3">
-                    {me.linkedin ? (
-                      <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className={rowButton}>LinkedIn <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></a>
+                    {safeHttpUrl(me.linkedin) ? (
+                      <a href={safeHttpUrl(me.linkedin)!} target="_blank" rel="noopener noreferrer" className={rowButton}>LinkedIn <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></a>
                     ) : null}
-                    {me.portfolio ? (
-                      <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className={rowButton}>Portfolio <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></a>
+                    {safeHttpUrl(me.portfolio) ? (
+                      <a href={safeHttpUrl(me.portfolio)!} target="_blank" rel="noopener noreferrer" className={rowButton}>Portfolio <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></a>
                     ) : null}
                   </div>
                 ) : null}

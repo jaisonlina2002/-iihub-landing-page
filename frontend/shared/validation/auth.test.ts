@@ -14,6 +14,8 @@ import {
   sanitizeResetError,
   isSafeInternalPath,
   resolvePostAuthPath,
+  safeHttpUrl,
+  safeNavigationUrl,
   GENERIC_LOGIN_ERROR,
   ACCOUNT_LOCKED_MESSAGE,
   CODE_ALREADY_SENT_MESSAGE,
@@ -364,5 +366,35 @@ describe('resolvePostAuthPath', () => {
   test('honours a custom fallback', () => {
     expect(resolvePostAuthPath(null, '/dashboard')).toBe('/dashboard');
     expect(resolvePostAuthPath('/settings', '/dashboard')).toBe('/settings');
+  });
+});
+
+describe('safeHttpUrl', () => {
+  test('accepts http and https URLs and trims surrounding whitespace', () => {
+    expect(safeHttpUrl('https://linkedin.com/in/asha')).toBe('https://linkedin.com/in/asha');
+    expect(safeHttpUrl('  http://example.org/path?x=1  ')).toBe('http://example.org/path?x=1');
+  });
+
+  test('rejects script schemes, relative paths, and blank values', () => {
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(safeHttpUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(safeHttpUrl('vbscript:msgbox(1)')).toBeNull();
+    expect(safeHttpUrl('/relative/path')).toBeNull();
+    expect(safeHttpUrl('')).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
+  });
+});
+
+describe('safeNavigationUrl', () => {
+  test('accepts safe internal paths and http(s) URLs', () => {
+    expect(safeNavigationUrl('/api/posts/1/attachments/2')).toBe('/api/posts/1/attachments/2');
+    expect(safeNavigationUrl('https://cdn.example.com/file.pdf?sig=1')).toBe('https://cdn.example.com/file.pdf?sig=1');
+  });
+
+  test('rejects protocol-relative paths and script schemes', () => {
+    expect(safeNavigationUrl('//evil.example/file.pdf')).toBeNull();
+    expect(safeNavigationUrl('/\\evil.example')).toBeNull();
+    expect(safeNavigationUrl('javascript:alert(1)')).toBeNull();
+    expect(safeNavigationUrl(undefined)).toBeNull();
   });
 });

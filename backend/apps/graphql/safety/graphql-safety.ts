@@ -77,6 +77,7 @@ export function createGraphqlSafetyPlugin(logger: Logger): ApolloServerPlugin {
     async requestDidStart(requestContext): Promise<GraphQLRequestListener<Record<string, unknown>>> {
       const started = performance.now();
       let opName = requestContext.request.operationName ?? 'anonymous';
+      enforcePersistedQuery(requestContext.request);
 
       return {
         async didResolveOperation({ request, document, schema }) {

@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Args, Context, Int, Query, Resolver } from '@nestjs/graphql';
 
 import { OptionalAuth, OptionalSession } from '../../identity-service/auth/session/session.decorators';
@@ -5,6 +6,8 @@ import type { AuthenticatedRequest, SessionPrincipal } from '../../identity-serv
 import { SearchService, type SearchKind } from '../../search-service/search/search.service';
 import { GraphqlRateLimitService } from '../safety/graphql-safety';
 import { SearchPageGql, SearchSuggestResultGql } from '../types/graphql.types';
+
+const VALID_SEARCH_KINDS: ReadonlySet<string> = new Set(['people', 'posts', 'orgs']);
 
 @Resolver()
 export class SearchResolver {
@@ -49,6 +52,9 @@ export class SearchResolver {
     @Args('city', { nullable: true }) city?: string,
     @Context() ctx?: { req?: AuthenticatedRequest },
   ): Promise<SearchPageGql> {
+    if (!VALID_SEARCH_KINDS.has(kind)) {
+      throw new BadRequestException('Invalid search kind.');
+    }
     await this.rateLimit.enforce('search', ctx?.req);
     const page = await this.searchService.search(
       session?.userId ?? null,
