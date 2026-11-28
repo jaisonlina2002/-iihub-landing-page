@@ -93,17 +93,72 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  fast-checks:
+    name: Fast checks
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash --noprofile --norc ${{ github.workspace }}/scripts/ci-step.sh {0}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/web/package-lock.json
+
+      - name: Every folder has a README
+        id: readme
+        run: |
+          node scripts/check-readmes.mjs
+          python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
+            || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
+
+      - name: "Backend: Install Dependencies"
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+
+      - name: "Backend: Prisma generate"
+        working-directory: backend
+        run: npx --no-install prisma generate
+
+      - name: "Backend: Code Quality (Lint)"
+        working-directory: backend
+        run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
+
+      - name: "Backend: Type Check (tsc)"
+        working-directory: backend
+        run: npx --no-install tsc --noEmit -p tsconfig.json
+
+      - name: "Frontend: Install Dependencies"
+        working-directory: frontend/web
+        run: npm ci --no-audit --no-fund
+
+      - name: "Frontend: Code Quality (Lint)"
+        working-directory: frontend/web
+        run: npm run lint --if-present
+
+      - name: "Frontend: Type Check (tsc)"
+        working-directory: frontend/web
+        run: npx --no-install tsc --noEmit
+
   ci:
     name: CI
+    needs: fast-checks
     runs-on: [ self-hosted, i2hub ]
-    # Backend (20) + frontend (20) + gateway (10) at most. Time spent waiting
-    # in the queue does not count.
     timeout-minutes: 50
     permissions:
       contents: read
       actions: read
-    # Every run step goes through scripts/ci-step.sh: the same bash as GitHub's
-    # default, and its output is kept so the last step can say why a step failed.
     defaults:
       run:
         shell: bash --noprofile --norc ${{ github.workspace }}/scripts/ci-step.sh {0}
@@ -112,25 +167,23 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Every folder people navigate into keeps a README (what it is for, what
-      # is inside). Takes about a second, so it runs on every CI run.
-      # One Node set-up for every part. npm's download cache is the runner's own
-      # ~/.npm, which persists between jobs, so GitHub's cache service is not
-      # used here (it would re-download ~354 MB on every run).
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/web/package-lock.json
 
       - name: Every folder has a README
         id: readme
         run: |
           node scripts/check-readmes.mjs
-          # The ignored paths above and scripts/ci_paths.py must stay the same list.
           python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
             || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
 
-      - name: Decide what runs
+            - name: Decide what runs
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -157,13 +210,57 @@ jobs:
         if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
         run: |
           set -euo pipefail
-          docker rm -f ci-postgres ci-redis ci-mongo >/dev/null 2>&1 || true
-          docker run -d --name ci-postgres -p 5432:5432 \
-            -e POSTGRES_USER=aems_user -e POSTGRES_PASSWORD=aems_password -e POSTGRES_DB=iihub_aems_test \
-            postgres:16-alpine >/dev/null
-          docker run -d --name ci-redis -p 6379:6379 redis:7-alpine >/dev/null
-          docker run -d --name ci-mongo -p 27017:27017 mongo:7 >/dev/null
-          echo "Postgres, Redis and Mongo starting."
+          start_db() {
+            local name="$1" image="$2" shift 2
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            docker run -d --name "$name" "$@" "$image" >/dev/null
+          }
+          wait_health() {
+            local name="$1" check="$2"
+            for i in $(seq 1 90); do
+              status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$name" 2>/dev/null || echo missing)
+              if [ "$status" = "healthy" ] || [ "$status" = "running" ]; then
+                if bash -lc "$check" >/dev/null 2>&1; then
+                  echo "$name ready after ${i} checks."
+                  return 0
+                fi
+              fi
+              if [ "$status" = "exited" ] || [ "$status" = "dead" ]; then
+                return 1
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          start_all() {
+            start_db ci-postgres postgres:16-alpine -p 5432:5432 -e POSTGRES_USER=aems_user -e POSTGRES_PASSWORD=aems_password -e POSTGRES_DB=iihub_aems_test --health-cmd="pg_isready -U aems_user -d iihub_aems_test" --health-interval=2s --health-timeout=5s --health-retries=30
+            start_db ci-redis redis:7-alpine -p 6379:6379 --health-cmd="redis-cli ping || exit 1" --health-interval=2s --health-timeout=5s --health-retries=30
+            start_db ci-mongo mongo:7 -p 27017:27017 --health-cmd="mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' || exit 1" --health-interval=2s --health-timeout=5s --health-retries=30
+          }
+          dump_db_logs() {
+            docker ps -a || true
+            for c in ci-postgres ci-redis ci-mongo; do
+              echo "--- logs: $c ---"
+              docker logs --tail 200 "$c" 2>&1 || true
+            done
+          }
+          attempt=1
+          while [ "$attempt" -le 2 ]; do
+            echo "Starting test databases (attempt $attempt)..."
+            start_all
+            if wait_health ci-postgres "docker exec ci-postgres pg_isready -q -U aems_user -d iihub_aems_test"               && wait_health ci-redis "docker exec ci-redis redis-cli ping | grep -q PONG"               && wait_health ci-mongo "docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1"; then
+              echo "Postgres, Redis and Mongo ready."
+              exit 0
+            fi
+            echo "::warning::Test databases not healthy on attempt $attempt."
+            dump_db_logs
+            docker rm -f ci-postgres ci-redis ci-mongo >/dev/null 2>&1 || true
+            attempt=$((attempt + 1))
+            sleep 2
+          done
+          echo "::error::Test databases did not become healthy after retry."
+          dump_db_logs
+          exit 1
 
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
