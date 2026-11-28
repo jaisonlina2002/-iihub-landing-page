@@ -17,6 +17,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `setup-data-disk.sh` | installed as `/usr/local/sbin/i2hub-data-disk` | The database disk: every database's files (Postgres, Mongo incl. its config folder, Redis, NATS, OpenSearch) and Caddy's certificates at `/srv/i2hub/data`, on a disk file of its own (`/var/lib/i2hub-data.img`, 40 GB reserved, nodev,nosuid,noexec). Databases stay containers; their data is outside them and cannot be filled by anything else. `sudo i2hub-data-disk grow 80G` enlarges it while the site runs; `status` shows use. Moved onto it 22 Nov 2026 (13 s downtime). |
 | `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, databases, media, CI area), containers running and healthy, virus scanner running with signatures under 3 days old, site and API answering, memory. Emails `alerts.i2hub@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
 | `i2hub-alert-mail.py` | `/usr/local/sbin/` | Writes the alert emails in plain words: what is wrong, what it means for users, what to do (and "Fixed" when it is back). Subject like "I2HUB staging.i2hub.in - URGENT: The website is not answering". |
+| `i2hub-db-backup` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/` | Daily at `02:30 UTC`: `pg_dump -Fc` into `/srv/i2hub/backups/daily/i2hub-YYYYMMDD.dump` (verified with `pg_restore --list`), plus MongoDB dump when `i2hub-mongo` holds app data. Keeps 7 daily and 4 weekly (Sunday) dumps; emails `alerts.i2hub@gmail.com` on failure. |
 | `setup-clamav.sh` | run once as root | The virus scanner, installed on the server (apt `clamav-daemon` + `clamav-freshclam`), not a container. clamd has no network port: it listens only on the socket file `/srv/clamd/clamd.sock` (group `i2hub-scan`, gid 10003), which only `core` and `async` mount. At most 4 scans at once. Logs: `i2hub logs clamav`. |
 | `setup-memory.sh` | run once as root | Memory: `vm.max_map_count` for OpenSearch, a 4 GB swap file as a safety net (`vm.swappiness 10`), and the OpenSearch data folder. Applied 22 Nov 2026. See "Memory budget" below. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
@@ -127,3 +128,18 @@ in the compose file). Routes and limits: `infra/gateway/README.md`.
 `x-backend-env`, then
 `docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d`.
 The proxy then reaches core and web directly.
+
+## Scheduled database backups
+
+- **Files on server:** `/usr/local/sbin/i2hub-db-backup`, `/etc/systemd/system/i2hub-db-backup.service`, `/etc/systemd/system/i2hub-db-backup.timer` (fires daily at `02:30 UTC`).
+- **Dumps:** `/srv/i2hub/backups/daily/` (7 newest) and `/srv/i2hub/backups/weekly/` (4 newest Sunday copies).
+- **Run by hand:** `sudo i2hub-db-backup`
+- **Verify a dump:** `docker exec -i i2hub-postgres pg_restore --list < /srv/i2hub/backups/daily/i2hub-YYYYMMDD.dump`
+- **Restore PostgreSQL** (stop `core`, `async`, `content`, `processor` first):
+  ```bash
+  docker exec -i i2hub-postgres sh -c 'pg_restore --clean --if-exists -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < /srv/i2hub/backups/daily/i2hub-YYYYMMDD.dump
+  ```
+- **Restore MongoDB** (if a `i2hub-mongo-YYYYMMDD.archive.gz` exists):
+  ```bash
+  docker exec -i i2hub-mongo mongorestore --archive --gzip --drop < /srv/i2hub/backups/daily/i2hub-mongo-YYYYMMDD.archive.gz
+  ```
