@@ -14,7 +14,6 @@ import { MetricsModule } from '../dist/libs/metrics/metrics.module.js';
 import { RateLimitGuard } from '../dist/libs/rate-limit/rate-limit.guard.js';
 import { RateLimitModule } from '../dist/libs/rate-limit/rate-limit.module.js';
 import { RateLimitService } from '../dist/libs/rate-limit/rate-limit.service.js';
-import { SearchModule } from '../dist/libs/search/search.module.js';
 import { GraphqlApiModule } from '../dist/apps/graphql/graphql.module.js';
 import { RbacGuard } from '../dist/apps/identity-service/auth/rbac/rbac.guard.js';
 import { SessionGuard } from '../dist/apps/identity-service/auth/session/session.guard.js';
@@ -56,7 +55,6 @@ const moduleRef = await Test.createTestingModule({
     EventsModule,
     RedisModule,
     RateLimitModule,
-    SearchModule,
     GraphqlApiModule,
   ],
   providers: [

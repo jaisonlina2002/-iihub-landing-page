@@ -1,4 +1,3 @@
-// CI container-start-check proof-run marker.
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
@@ -30,8 +29,6 @@ import { MessagingModule } from '../messaging-service/messaging/messaging.module
 import { RedisModule } from '../../libs/cache/redis.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { EventsModule } from '../../libs/events/events.module';
-import { SearchModule } from '../../libs/search/search.module';
-import { SearchIndexModule } from '../search-service/indexer/search-index.module';
 import { GraphqlApiModule } from '../graphql/graphql.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -88,8 +85,6 @@ const observeModule = observeEnabled
     RedisModule,
     RateLimitModule,
     EventsModule,
-    SearchModule,
-    SearchIndexModule,
     GraphqlApiModule,
   ],
   controllers: [AppController, HealthController],
