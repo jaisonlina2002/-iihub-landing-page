@@ -2,12 +2,25 @@ import { HttpStatus, Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { GraphQLError } from 'graphql';
 
-import { enforcePersistedQuery } from './graphql-safety';
+import { enforcePersistedQuery, isPersistedOnlyEnabled } from './graphql-safety';
 
 @Injectable()
 export class PersistedQueryMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
-    if (req.method !== 'POST') return next();
+    if (req.method !== 'POST') {
+      if (isPersistedOnlyEnabled()) {
+        res.status(HttpStatus.METHOD_NOT_ALLOWED).json({
+          errors: [
+            {
+              message: 'GraphQL GET requests are not permitted in persisted-only mode.',
+              extensions: { code: 'PERSISTED_QUERY_NOT_SUPPORTED' },
+            },
+          ],
+        });
+        return;
+      }
+      return next();
+    }
     const body = (req.body ?? {}) as { query?: string | null; extensions?: unknown };
     try {
       enforcePersistedQuery(body);

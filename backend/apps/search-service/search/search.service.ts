@@ -122,7 +122,7 @@ export class SearchService {
   async suggest(viewerId: string | null, q: string) {
     const p = likePattern(q);
     const bucket = await this.viewerBucket(viewerId);
-    const key = this.cacheKey({ kind: 'suggest', bucket, q: p.text });
+    const key = this.cacheKey({ kind: 'suggest', bucket, viewer: viewerId ?? 'anon', q: p.text });
     const cached = await this.cacheGet<{ people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] }>(key);
     let result: { people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] };
     if (cached) {
@@ -146,6 +146,7 @@ export class SearchService {
     const key = this.cacheKey({
       kind,
       bucket,
+      viewer: kind === 'orgs' ? 'any' : (viewerId ?? 'anon'),
       q: p.text,
       school: filters.school?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS) ?? '',
       org: filters.org?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS) ?? '',
