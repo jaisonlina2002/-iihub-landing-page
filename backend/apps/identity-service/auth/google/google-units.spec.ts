@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { HttpGoogleOAuthClient } from './google-oauth.client';
+import { GoogleSessionStore } from './google-session.store';
 import { readGoogleConfig } from './google.config';
 import { codeChallengeFor, newCodeVerifier, newState } from './pkce.util';
 
@@ -185,5 +186,32 @@ describe('HttpGoogleOAuthClient', () => {
       fetchMock.mockResolvedValueOnce(json({ sub: '1' }));
       await expect(client.fetchProfile('t')).rejects.toThrow(/no subject or email/);
     });
+  });
+});
+
+describe('GoogleSessionStore', () => {
+  it('stores and consumes rememberMe state and handles legacy or missing entries', async () => {
+    const map = new Map<string, string>();
+    const redis = {
+      set: jest.fn(async (k: string, v: string) => { map.set(k, v); return 'OK'; }),
+      getdel: jest.fn(async (k: string) => { const v = map.get(k) ?? null; map.delete(k); return v; }),
+      get: jest.fn(async (k: string) => map.get(k) ?? null),
+      del: jest.fn(async (k: string) => (map.delete(k) ? 1 : 0)),
+    };
+    const store = new GoogleSessionStore(redis as never);
+
+    await store.saveState('s1', 'v1', true);
+    await expect(store.consumeState('s1')).resolves.toEqual({ codeVerifier: 'v1', rememberMe: true });
+    await expect(store.consumeState('s1')).resolves.toBeNull();
+
+    map.set('oauth:google:state:legacy', 'plain-verifier');
+    await expect(store.consumeState('legacy')).resolves.toEqual({ codeVerifier: 'plain-verifier', rememberMe: false });
+
+    const ticket = await store.savePending({ sub: '1', email: 'a@b.test', emailVerified: true, name: 'A' }, true);
+    await expect(store.getPending(ticket)).resolves.toMatchObject({ sub: '1', rememberMe: true });
+    map.set('oauth:google:pending:bad', '{not-json');
+    await expect(store.getPending('bad')).resolves.toBeNull();
+    await store.deletePending(ticket);
+    await expect(store.getPending(ticket)).resolves.toBeNull();
   });
 });
