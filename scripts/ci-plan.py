@@ -9,13 +9,17 @@ The rule, per branch:
   - Each part (backend, frontend, gateway) runs only when its files changed.
   - Tests: the ones related to the changed files, plus the audit tests, unless
     a change affects everything (dependencies, test set-up, database library,
-    CI itself, or no green run) â€” then the full suite runs.
+    the Node version, or no green run) â€” then the full suite runs.
   - A migration/schema change alone gets a database check (apply every
     migration to an empty database, validate the schema, check for drift, tsc,
     related tests and the tests of the tables' owner services) instead of the
     full suite.
   - Sign-in/OTP code gets a coverage run limited to auth/ and otp/ tests, with
     the same 90% module gate; a spec file there does not force a full run.
+  - CI's own workflow/planner: every step runs once on the smallest input
+    (lint, type check, build, e2e and the audit tests), not the full suites.
+  - The production container check: only when the image or the app's start-up
+    wiring changes (Dockerfile, dependencies, apps/platform, schema) or a full run.
   - The exact same code already passed CI: nothing runs.
   - Started by hand with "full": everything.
 
@@ -55,10 +59,29 @@ BACKEND_FULL = [
 ]
 FRONTEND_FULL = [
     'frontend/web/package.json', 'frontend/web/package-lock.json', 'frontend/web/jest.config.*', 'frontend/web/jest.setup.*',
-    'frontend/web/tsconfig.json', 'frontend/web/next.config.*', 'frontend/web/tailwind.config.*', 'frontend/web/postcss.config.*',
-    'frontend/web/Dockerfile',
+    'frontend/web/tsconfig.json',
 ]
-EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-compose.yml', 'package.json', 'package-lock.json', '.nvmrc']
+# Read only by the Next.js build, never by a test: lint, type check and build run, no tests.
+FRONTEND_BUILD = [
+    'frontend/web/next.config.*', 'frontend/web/tailwind.config.*', 'frontend/web/postcss.config.*', 'frontend/web/Dockerfile',
+]
+EVERYTHING_FULL = ['.nvmrc']
+# CI's own pipeline: every backend and frontend step runs once on the smallest
+# input (no changed files: lint, type check, migrations, audit tests, e2e,
+# build) so a broken step shows, without the full suites. Use the manual
+# "full" run when a change needs everything.
+CI_PIPELINE = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'scripts/ci-test-dbs.sh']
+# Root files only local development reads (npm run dev, docker compose).
+# check-gateway.sh takes the APISIX image from docker-compose.yml.
+ROOT_DEV = ['package.json', 'package-lock.json']
+GATEWAY_INPUTS = ['docker-compose.yml']
+# What the production image and its start-up depend on: only these (or a full
+# backend run) start the real container check, a ~40-90 s image build.
+CONTAINER = [
+    'backend/Dockerfile', '.dockerignore', 'backend/.dockerignore', 'backend/package.json', 'backend/package-lock.json',
+    'backend/prisma.config.ts', 'backend/nest-cli.json', 'backend/tsconfig*.json', 'backend/apps/platform/*',
+    'database/postgres/baseline/schema.prisma',
+]
 # CI's own helpers: the run checks them (README check, planner tests, summary) but no tests run.
 CI_ONLY = ['scripts/ci-report.py', 'scripts/ci-step.sh', 'scripts/check-readmes.mjs', 'scripts/ci_paths.py', 'scripts/test_ci_plan.py']
 # Read by the backend's start-up check (prestart:dev): a backend change, no extra tests.
@@ -179,7 +202,16 @@ def decide(paths, root='.'):
         if matches(f, CI_ONLY):
             continue
         if matches(f, BACKEND_RELATED):
-            backend = 'related'
+            backend = max(backend, 'related', key=('none', 'related', 'full').index)
+            continue
+        if matches(f, CI_PIPELINE):
+            backend = max(backend, 'related', key=('none', 'related', 'full').index)
+            frontend = max(frontend, 'related', key=('none', 'related', 'full').index)
+            continue
+        if matches(f, ROOT_DEV):
+            continue
+        if matches(f, GATEWAY_INPUTS):
+            gateway = True
             continue
         if matches(f, EVERYTHING_FULL):
             backend = frontend = 'full'
@@ -203,7 +235,12 @@ def decide(paths, root='.'):
         elif f.startswith('frontend/mobile/'):
             pass  # the phone app gets its own checks when it has code
         elif f.startswith(('frontend/', 'apps/web/')):
-            frontend = 'full' if matches(f, FRONTEND_FULL) or f.startswith('apps/') else 'related'
+            if matches(f, FRONTEND_FULL) or f.startswith('apps/'):
+                frontend = 'full'
+            else:
+                frontend = max(frontend, 'related', key=('none', 'related', 'full').index)
+            if matches(f, FRONTEND_BUILD):
+                continue
             if f.endswith(('.ts', '.tsx')):
                 if f.startswith('frontend/web/'):
                     frontend_src.append(f[len('frontend/web/'):])
@@ -226,7 +263,7 @@ def decide(paths, root='.'):
         coverage = coverage or any(is_auth(f) and not is_spec(f) for f in paths)
 
     exists = lambda p: os.path.isfile(os.path.join(root, p))
-    container = backend != 'none' or 'backend/Dockerfile' in paths
+    container = backend == 'full' or any(matches(f, CONTAINER) for f in paths)
     return {
         'backend': backend, 'frontend': frontend, 'gateway': gateway,
         'coverage': coverage, 'dbcheck': dbcheck, 'container': container,

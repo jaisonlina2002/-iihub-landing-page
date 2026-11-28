@@ -29,7 +29,12 @@ name: IIHub AEMS CI Pipeline
 #   - Each part (backend, frontend, gateway) only when its files changed.
 #   - Tests: only those related to the changed files, plus the audit tests,
 #     unless the change touches dependencies, test set-up, the database library
-#     or CI itself: then the full suite.
+#     or the Node version: then the full suite.
+#   - A change to CI itself (this file, ci-plan.py, ci-test-dbs.sh) runs every
+#     step once on the smallest input, not the full suites; start a manual run
+#     with "full" when a change needs everything.
+#   - The production container check only when the image or start-up wiring
+#     changes (Dockerfile, dependencies, apps/platform, schema) or in a full run.
 #   - A migration/schema change gets a database check (empty-DB migrations,
 #     schema validation, drift, tsc, related/owner tests) instead of the full
 #     suite. Sign-in/OTP code gets auth/ + otp/ tests with coverage and the
@@ -84,8 +89,8 @@ on:
       workers:
         description: Backend Jest workers for a full run (use 1 for the single-worker Sprint 6 check)
         type: choice
-        options: ['2', '1']
-        default: '2'
+        options: ['3', '2', '1']
+        default: '3'
 
 # Per branch: the run in progress always finishes, and only the NEWEST push
 # waits behind it. A push made while an older run of the same branch is still
@@ -327,15 +332,15 @@ jobs:
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
-          # Sized for the runner: 2 CPUs and 7 GB (infra/server/setup-runner.sh).
-          # 2 workers, 2.5 GB heap each (+ the databases, ~0.6 GB). A worker that
+          # Sized for the runner: 3.5 CPUs and 8 GB (infra/server/setup-runner.sh).
+          # 3 workers, 2 GB heap each (+ the databases, ~0.6 GB). A worker that
           # holds more than 1.5 GB between test files is restarted, the usual
           # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
           # still runs out of memory, it is repeated once with 1 worker.
           # A manual full run can force 1 worker with the `workers` input
           # (Sprint 6 single-worker verification).
-          NODE_OPTIONS: "--max-old-space-size=2560"
-          JEST_WORKERS: ${{ inputs.workers || '2' }}
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          JEST_WORKERS: ${{ inputs.workers || '3' }}
           PLAN: ${{ steps.decide.outputs.backend }}
           COVERAGE: ${{ steps.decide.outputs.coverage }}
         run: |
@@ -560,12 +565,12 @@ jobs:
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
         run: |
-          # 2 workers: Jest counts the server's CPUs, not the runner's 2.
-          if [ "$PLAN" = full ]; then npm test --if-present -- --maxWorkers=2; exit $?; fi
+          # 3 workers: Jest counts the server's 4 CPUs, not the runner's 3.5.
+          if [ "$PLAN" = full ]; then npm test --if-present -- --maxWorkers=3; exit $?; fi
           mapfile -t files < "$RUNNER_TEMP/ci-frontend-files.txt"
           echo "Changed: ${#files[@]} file(s)"
           if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
-          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
+          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=3
 
       # Next.js keeps compiled pages in .next/cache: restoring the last run's
       # cache rebuilds only what changed (about 100 s -> 30-40 s). Checkout
