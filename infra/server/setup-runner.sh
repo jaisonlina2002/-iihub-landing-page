@@ -184,7 +184,7 @@ cat > "$AREA/hooks/clean.sh" <<EOF
 #!/usr/bin/env bash
 # Deletes what a job created, before and after every job. Only this account's
 # own Docker; the site's containers are never touched.
-#   - containers, networks, volumes and the build cache.
+#   - containers, networks, volumes; the build cache is trimmed to 4 GB.
 #   - the small set of pre-pulled base images is KEPT (postgres, redis, mongo,
 #     node, apisix, curl) so a run does not spend ~19 s pulling them again.
 #   - the Node/tool cache in $AREA/toolcache is KEPT (Runner.TOOL_CACHE).
@@ -201,7 +201,9 @@ docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | while read -r ref id
   case " $KEEP_IMAGES " in *" \$ref "*) ;; *) docker rmi -f "\$id" >/dev/null 2>&1 || true ;; esac
 done
 docker image prune -f >/dev/null 2>&1 || true
-docker builder prune -af >/dev/null 2>&1 || true
+# Keep the newest 4 GB of build cache: the CI container check and deploy builds
+# reuse its layers (a cold backend image build is ~60-90 s).
+docker builder prune -f --max-used-space 4gb >/dev/null 2>&1 || true
 if [ "\${1:-}" = end ]; then
   cd / && find $AREA/work -mindepth 1 -maxdepth 1 ! -name '_PipelineMapping' ! -name '_temp' -exec rm -rf {} + 2>/dev/null || true
 fi
