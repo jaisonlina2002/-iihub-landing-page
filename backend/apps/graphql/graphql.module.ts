@@ -39,7 +39,6 @@ const gqlLogger = new Logger('GraphQL');
         sortSchema: true,
         playground: false,
         introspection: process.env.NODE_ENV !== 'production',
-        status400ForVariableCoercionErrors: true,
         validationRules: [depthLimit(GRAPHQL_MAX_DEPTH)],
         plugins: [createGraphqlSafetyPlugin(gqlLogger)] as ApolloDriverConfig['plugins'],
         context: ({ req, res }: { req: AuthenticatedRequest; res: unknown }) => ({
