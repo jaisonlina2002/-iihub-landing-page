@@ -62,14 +62,15 @@ feature" in the pull request. In short:
 - Backend: `backend` (NestJS + Prisma + Redis). Web:
   `frontend/web` (Next.js); `frontend/shared` (code for web and the phone app);
   `frontend/mobile` (phone app, later). Servers: `infra/` (compose, proxy, gateway, server
-  scripts). Containers: proxy, gateway, web, core and content (role `http`; the gateway splits the API paths), async (role
-  `worker`), processor, clamav, postgres, mongo, redis, nats, opensearch.
+  scripts). Containers: proxy, gateway, web, core (role `http`), async (role
+  `worker`), processor, clamav, postgres, mongo, redis; content and search later.
   One backend image; `APP_ROLE` (`backend/libs/common/app-role.ts`) picks the
   role, and every background worker must check `runsBackgroundWork()`.
 - Every folder people navigate into has a `README.md`: what the folder is for
   and what is inside. Update it when you add, move or remove files; CI
   (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
+- **Local vs CI tests:** If a test or check is small and this laptop can handle it, run it locally first, then push to CI. Use CI for heavy/full suites, Docker-backed DB integration tests, benchmarks, or anything the local environment cannot handle. Examples of local-first checks: lint, `npx tsc --noEmit`, `check-readmes.mjs`, and small targeted unit tests.
 - Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
 - Money and post-visibility rules each live in **one** function — change them
   there, not at call sites.
