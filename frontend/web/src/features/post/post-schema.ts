@@ -679,6 +679,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Block C, Room 12' },
       { key: 'availability', label: 'Availability', kind: 'text', placeholder: 'e.g., Mon–Fri, 10:00–17:00' },
+      { key: 'gpsLink', label: 'GPS link', kind: 'url', wide: true, placeholder: 'Paste Google Maps link' },
       { key: 'bookLink', label: 'Booking link', kind: 'url', wide: true, placeholder: 'Where to book a slot' },
     ],
     card: {
