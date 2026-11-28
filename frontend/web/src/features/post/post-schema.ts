@@ -654,7 +654,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
       { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'] },
       { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
-      { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Block C, Room 12' },
+      { key: 'location', label: 'Address', kind: 'text', wide: true, placeholder: 'e.g., Block C, Room 12, IIT Madras, Chennai' },
       { key: 'availability', label: 'Availability', kind: 'text', placeholder: 'e.g., Mon–Fri, 10:00–17:00' },
       { key: 'gpsLink', label: 'GPS link', kind: 'url', wide: true, placeholder: 'Paste Google Maps link' },
       { key: 'bookLink', label: 'Booking link', kind: 'url', wide: true, placeholder: 'Where to book a slot' },
@@ -665,7 +665,10 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       badge: 'booking',
       stats: ['fee', 'availability', 'location'],
       facts: ['equipment', 'institute'],
-      cta: [{ key: 'bookLink', label: 'Book a slot' }],
+      cta: [
+  { key: 'bookLink', label: 'Book a slot' },
+  { key: 'gpsLink', label: 'View on map' },
+],
     },
   },
 };
