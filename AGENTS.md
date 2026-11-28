@@ -62,15 +62,16 @@ feature" in the pull request. In short:
 - Backend: `backend` (NestJS + Prisma + Redis). Web:
   `frontend/web` (Next.js); `frontend/shared` (code for web and the phone app);
   `frontend/mobile` (phone app, later). Servers: `infra/` (compose, proxy, gateway, server
-  scripts). Containers: proxy, gateway, web, core and content (role `http`; the gateway splits the API paths), async (role
-  `worker`), processor, clamav, postgres, mongo, redis, nats, opensearch.
+  scripts). Containers: proxy, gateway, web, core (role `http`), async (role
+  `worker`), processor, clamav, postgres, mongo, redis; content and search later.
   One backend image; `APP_ROLE` (`backend/libs/common/app-role.ts`) picks the
   role, and every background worker must check `runsBackgroundWork()`.
 - Every folder people navigate into has a `README.md`: what the folder is for
   and what is inside. Update it when you add, move or remove files; CI
   (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
-- Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
+- **Local vs CI tests:** This laptop cannot run tsc or tests reliably (disk/RAM constrained). Locally run only lint and `node scripts/check-readmes.mjs`. CI runs lint and the type checks first and skips that part's tests and build when they fail; push to CI for typecheck, tests, builds, and Docker/DB work.
+- Web gates on CI: `npx tsc --noEmit`, `npx jest`, `next lint`. Local-first web checks: lint and README checks only.
 - Money and post-visibility rules each live in **one** function — change them
   there, not at call sites.
 - Never commit or push without an explicit go-ahead. No AI attribution in commit

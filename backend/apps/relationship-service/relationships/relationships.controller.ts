@@ -20,7 +20,7 @@ import { CurrentSession } from '../../identity-service/auth/session/session.deco
 import type { SessionPrincipal } from '../../identity-service/auth/session/session.types';
 import { RateLimitService } from '../../../libs/rate-limit/rate-limit.service';
 import { ConnectionRequestDto } from './dto/connection-request.dto';
-import { PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
+import { ConnectionsQueryDto, ConnectionsSummaryQueryDto, PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
 import { MAX_STATUS_BATCH, RelationshipsService } from './relationships.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +36,18 @@ export class RelationshipsController {
   @Get()
   list(@CurrentSession() session: SessionPrincipal, @Query() query: PageQueryDto) {
     return this.relationships.list(session.userId, query.cursor, query.limit);
+  }
+
+  /** The Connections tab: by shared place, searched and sorted (connection-groups.query.ts). */
+  @Get('connections')
+  connections(@CurrentSession() session: SessionPrincipal, @Query() query: ConnectionsQueryDto) {
+    return this.relationships.connectionsView(session.userId, query);
+  }
+
+  /** Counts for the Connections tab: every connection once, per category and per shared group. */
+  @Get('connections/summary')
+  connectionsSummary(@CurrentSession() session: SessionPrincipal, @Query() query: ConnectionsSummaryQueryDto) {
+    return this.relationships.connectionsSummary(session.userId, query.q);
   }
 
   @Get('suggestions')

@@ -846,13 +846,59 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByText(/Strong candidate/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to Open source' })).toBeNull();
 
+    fireEvent.click(screen.getByRole('checkbox', { name: /owner or authorized representative/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(publishDraft).toHaveBeenCalledTimes(1));
     const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
+    expect(saved.details['ipPublicationConsent']).toBe('2026-11-27');
     expect(JSON.parse(saved.details['patentReadiness'])).toMatchObject({
       nature: 'yes', field: 'yes', priorArt: 'yes', synopsis: 'yes', solution: 'yes',
       gains: 'yes', components: 'yes', process: 'yes', claims: 'yes', drawings: 'yes',
     });
+  });
+
+  it('shows the terms and the independence notice only for an NDA-gated post', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    expect(screen.queryByRole('region', { name: 'Terms and conditions' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    const terms = await screen.findByRole('region', { name: 'Terms and conditions' });
+    const box = within(terms).getByRole('checkbox', { name: /owner or authorized representative of the invention\/patent/ });
+    expect(box).not.toBeChecked();
+    expect(terms).toHaveTextContent(/may affect my ability to obtain patent protection/);
+    expect(terms).toHaveTextContent(/not affiliated with, endorsed by, or operated by the Intellectual Property Office of India/);
+
+    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    expect(screen.getByRole('region', { name: 'Terms and conditions' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+    expect(screen.queryByRole('region', { name: 'Terms and conditions' })).toBeNull();
+  });
+
+  it('will not publish an NDA-gated post until the owner ticks the terms', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
+    });
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    answerReadiness('Yes');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/own or represent this invention/);
+    const box = screen.getByRole('checkbox', { name: /owner or authorized representative/ });
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(publishDraft).not.toHaveBeenCalled();
+    expect(createDraft).not.toHaveBeenCalled();
+
+    // Unticking again leaves no consent behind on a saved draft.
+    fireEvent.click(box);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+    const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
+    expect(saved.details['ipPublicationConsent']).toBeUndefined();
   });
 
   it('saves exactly what was typed in Domain, and nothing for the fields left empty', async () => {

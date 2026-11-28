@@ -68,4 +68,4 @@ secrets.
 
 ## 5. Staging-only settings to replace in production
 
-- **OpenSearch TLS certificate**: staging uses the OpenSearch image demo certificate with `OPENSEARCH_TLS_INSECURE=true`. Production must mount a real CA, set `OPENSEARCH_CA_PATH`, and leave `OPENSEARCH_TLS_INSECURE` false/unset so the backend verifies the search engine certificate.
+

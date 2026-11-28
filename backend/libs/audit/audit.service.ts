@@ -147,6 +147,9 @@ export const USER_ACTIONS = [
   'nda_sign',
   'nda_approve',
   'nda_revoke',
+  // The owner of an NDA-gated post confirming they own or represent the
+  // invention and consenting to publish it (with the wording version).
+  'ip_publication_consent',
   // Settings -> Emails: a secondary address added, proved by its code,
   // removed, or made the sign-in (primary) address.
   'email_add',

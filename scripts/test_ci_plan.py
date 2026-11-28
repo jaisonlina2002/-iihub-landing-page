@@ -54,11 +54,57 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan['backend'], 'full')
         self.assertEqual(plan['frontend'], 'none')
 
-    def test_ci_file_change_still_full(self):
-        plan = self.decide(['.github/workflows/ci.yml'])
+    def test_ci_file_change_runs_every_step_once_not_full(self):
+        for path in ('.github/workflows/ci.yml', 'scripts/ci-plan.py', 'scripts/ci-test-dbs.sh'):
+            plan = self.decide([path])
+            self.assertEqual(plan['backend'], 'related', path)
+            self.assertEqual(plan['frontend'], 'related', path)
+            self.assertEqual(plan['backend_files'], [], path)
+            self.assertFalse(plan['gateway'], path)
+            self.assertFalse(plan['container'], path)
+
+    def test_ci_file_with_dependency_change_is_still_full(self):
+        plan = self.decide(['.github/workflows/ci.yml', 'backend/package.json'])
+        self.assertEqual(plan['backend'], 'full')
+        self.assertTrue(plan['container'])
+
+    def test_node_version_is_still_full(self):
+        plan = self.decide(['.nvmrc'])
         self.assertEqual(plan['backend'], 'full')
         self.assertEqual(plan['frontend'], 'full')
         self.assertTrue(plan['gateway'])
+
+    def test_root_dev_files_check_nothing(self):
+        plan = self.decide(['package.json', 'package-lock.json'])
+        self.assertEqual(plan['backend'], 'none')
+        self.assertEqual(plan['frontend'], 'none')
+        self.assertFalse(plan['gateway'])
+
+    def test_root_compose_runs_gateway_only(self):
+        plan = self.decide(['docker-compose.yml'])
+        self.assertEqual(plan['backend'], 'none')
+        self.assertEqual(plan['frontend'], 'none')
+        self.assertTrue(plan['gateway'])
+
+    def test_small_backend_change_skips_container_check(self):
+        plan = self.decide(['backend/apps/post-service/post/attachments/attachment-scan.service.ts'])
+        self.assertEqual(plan['backend'], 'related')
+        self.assertFalse(plan['container'])
+
+    def test_startup_wiring_or_dockerfile_runs_container_check(self):
+        for path in ('backend/Dockerfile', 'backend/apps/platform/app.module.ts'):
+            plan = self.decide([path])
+            self.assertNotEqual(plan['backend'], 'full', path)
+            self.assertTrue(plan['container'], path)
+
+    def test_frontend_build_config_runs_no_tests(self):
+        plan = self.decide(['frontend/web/tailwind.config.ts'])
+        self.assertEqual(plan['frontend'], 'related')
+        self.assertEqual(plan['frontend_files'], [])
+
+    def test_frontend_full_is_not_downgraded_by_a_later_file(self):
+        plan = self.decide(['frontend/web/package.json', 'frontend/web/src/app/feed/page.tsx'])
+        self.assertEqual(plan['frontend'], 'full')
 
     def test_other_workflow_is_no_code(self):
         plan = self.decide(['.github/workflows/playwright-smoke.yml'])

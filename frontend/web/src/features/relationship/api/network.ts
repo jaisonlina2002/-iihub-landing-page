@@ -85,8 +85,62 @@ function params(cursor?: string | null, extra: Record<string, string> = {}) {
   return query.toString();
 }
 
-export async function fetchConnections(cursor?: string | null) {
-  const { data } = await apiClient.get<NetworkPage<Connection>>(`/api/relationships?${params(cursor)}`);
+/** The Connections tab's filters: what you share with a connection; 'none' is "Other connections". */
+export type ConnectionCategory = 'college' | 'school' | 'other_education' | 'work' | 'none';
+export type PlaceCategory = Exclude<ConnectionCategory, 'none'>;
+export type ConnectionSort = 'recent' | 'name';
+
+/** A place you share with one connection (always one of your own places). */
+export interface SharedPlace {
+  category: PlaceCategory;
+  group: string;
+  /** Your own name for the place. */
+  name: string;
+  /** Work only: they work there now. Null for education. */
+  current: boolean | null;
+  startYear: number | null;
+  endYear: number | null;
+}
+
+export interface GroupedConnection extends Connection {
+  shared: SharedPlace[];
+}
+
+export interface ConnectionGroup {
+  category: PlaceCategory;
+  group: string;
+  name: string;
+  count: number;
+}
+
+/** Each count is distinct people; category and group counts overlap and never add up to the total. */
+export interface ConnectionSummary {
+  total: number;
+  categories: Record<ConnectionCategory, number>;
+  groups: ConnectionGroup[];
+}
+
+export interface ConnectionFilter {
+  category?: ConnectionCategory;
+  group?: string;
+  q?: string;
+  sort?: ConnectionSort;
+}
+
+function filterParams(filter: ConnectionFilter): Record<string, string> {
+  return Object.fromEntries(Object.entries(filter).filter(([, value]) => value)) as Record<string, string>;
+}
+
+export async function fetchConnectionsView(filter: ConnectionFilter, cursor?: string | null) {
+  const { data } = await apiClient.get<NetworkPage<GroupedConnection>>(
+    `/api/relationships/connections?${params(cursor, filterParams(filter))}`,
+  );
+  return data;
+}
+
+export async function fetchConnectionsSummary(q?: string) {
+  const query = q ? `?${new URLSearchParams({ q }).toString()}` : '';
+  const { data } = await apiClient.get<ConnectionSummary>(`/api/relationships/connections/summary${query}`);
   return data;
 }
 

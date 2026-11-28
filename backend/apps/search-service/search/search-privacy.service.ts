@@ -1,11 +1,19 @@
-import { Injectable } from '@nestjs/common';
+﻿import { Injectable } from '@nestjs/common';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import { isMinor } from '../index/search-documents';
 import { profileView } from '../../profile-service/people/profile-access';
 import { NdaService } from '../../post-service/post/nda/nda.service';
 import { canViewPublished, isNdaGated, viewerScope } from '../../feed-service/posts/post-visibility';
+
+export function isMinor(dateOfBirth: Date | null | undefined): boolean {
+  if (!(dateOfBirth instanceof Date) || Number.isNaN(dateOfBirth.getTime())) return true;
+  const now = new Date();
+  let age = now.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const month = now.getUTCMonth() - dateOfBirth.getUTCMonth();
+  if (month < 0 || (month === 0 && now.getUTCDate() < dateOfBirth.getUTCDate())) age -= 1;
+  return age < 18;
+}
 
 type PersonHit = Record<string, unknown>;
 type PostHit = Record<string, unknown>;

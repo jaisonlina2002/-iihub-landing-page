@@ -31,6 +31,13 @@ import {
   type PlaceEntry,
 } from './how-met';
 import { findSuggestions, type SuggestionCandidate } from './suggestions.query';
+import {
+  connectionPage,
+  connectionSummary,
+  type ConnectionListOptions,
+  type ConnectionSummary,
+  type SharedPlace,
+} from './connection-groups.query';
 
 /** The sender's answer to "How do you know them?", as the client sends it. */
 export interface HowMetInput {
@@ -516,6 +523,32 @@ export class RelationshipsService {
         return user ? [{ id: r.id, since: r.updatedAt, user }] : [];
       }),
     };
+  }
+
+  /**
+   * The Connections tab: the caller's connections with the places they share
+   * (connection-groups.query.ts), filtered by category or group, searched and
+   * sorted, keyset paged. Who is connected and how is unchanged; this only reads.
+   */
+  async connectionsView(
+    userId: string,
+    options: Omit<ConnectionListOptions, 'limit'> & { limit?: number },
+  ): Promise<Page<{ id: string; since: Date; user: Person; shared: SharedPlace[] }>> {
+    const limit = Math.min(Math.max(options.limit ?? 20, 1), MAX_PAGE);
+    const page = await connectionPage(this.prisma, userId, { ...options, limit });
+    const people = await this.people(page.items.map((r) => r.userId));
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.flatMap((r) => {
+        const user = people.get(r.userId);
+        return user ? [{ id: r.connectionId, since: r.since, user, shared: r.shared }] : [];
+      }),
+    };
+  }
+
+  /** Counts for the Connections tab: every connection once, per category and per shared group. */
+  connectionsSummary(userId: string, q?: string): Promise<ConnectionSummary> {
+    return connectionSummary(this.prisma, userId, q);
   }
 
   /** The people the caller has blocked, newest first (keyset paged), so they can be unblocked. */

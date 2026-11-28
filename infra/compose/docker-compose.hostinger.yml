@@ -100,25 +100,6 @@ x-backend-env: &backend-env
   # publishes the outbox to NATS JetStream. Token: openssl rand -hex 32.
   NATS_URL: nats://nats:4222
   NATS_TOKEN: ${NATS_TOKEN:?Set NATS_TOKEN in .env (openssl rand -hex 32)}
-  # Search engine (OpenSearch), private on search-net. The engine is off when
-  # OPENSEARCH_URL is empty; search then uses PostgreSQL. The same password is
-  # the container's initial admin password, so set it before the first start.
-  # TLS_INSECURE is for the image's demo certificate on this single node only:
-  # production must mount a real CA and leave it false.
-  OPENSEARCH_URL: ${OPENSEARCH_URL:-https://opensearch:9200}
-  OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
-  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (must include uppercase, lowercase, a digit, and a .env-safe special character such as -)}
-  OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
-  OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
-  OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-0}
-  # The indexer is on when the engine and the bus are configured. Set off to
-  # pause indexing without stopping the container.
-  SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
-  # One-time copy of existing data into the index (runs once per index
-  # version; Redis marker + advisory lock). Set off to skip it.
-  SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
-  SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
-  SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
   # Staging lets testers use open mailboxes such as name@yopmail.com for
   # organisation sign-up. Production must not: it sets APP_ENV=production
   # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
@@ -308,50 +289,6 @@ services:
     networks:
       - i2hub-net
 
-  # Search engine for the read model. One node, 1 GB heap, 1 vCPU: enough for
-  # staging, NOT highly available (two nodes would not be HA either; production
-  # needs three or a managed cluster). It is internal on search-net, joins no
-  # other network, publishes no port and has no gateway route. Data lives on
-  # the database disk at /srv/i2hub/data/opensearch.
-  #
-  # Before the first start, as root:
-  #   sudo install -d -o 1000 -g 1000 /srv/i2hub/data/opensearch
-  #   echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-opensearch.conf
-  #   sudo sysctl --system
-  # The security plugin uses the image's demo certificate on 9200. The backend
-  # reaches it with OPENSEARCH_TLS_INSECURE=true; production replaces that with
-  # a real CA (OPENSEARCH_CA_PATH).
-  opensearch:
-    image: opensearchproject/opensearch:2.19.1
-    container_name: i2hub-opensearch
-    restart: unless-stopped
-    environment:
-      discovery.type: single-node
-      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env}
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
-      nofile:
-        soft: 65536
-        hard: 65536
-    volumes:
-      - /srv/i2hub/data/opensearch:/usr/share/opensearch/data
-    mem_limit: 2g
-    cpus: "1.0"
-    healthcheck:
-      # No credentials on this command line: the secret scan reads curl -u as a
-      # hardcoded password. An unauthenticated probe answering 200 or 401 over
-      # TLS already proves the node is serving; cluster status is in the docs.
-      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:9200/_cluster/health | grep -qxE '200|401'"]
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 90s
-    networks:
-      - search-net
-
   mongo:
     image: mongo:7
     container_name: i2hub-mongo
@@ -390,7 +327,6 @@ services:
     networks:
       i2hub-net: {}
       media-net: {}
-      search-net: {}
 
   # content: the post side of the API (posts, drafts, attachments, feed, likes,
   # comments, applications, documents and NDAs, wallet, picture uploads). The
@@ -405,7 +341,6 @@ services:
     networks:
       i2hub-net: {}
       media-net: {}
-      search-net: {}
 
   # async: the background workers (email, alerts and digest, image scans,
   # organisation fan-out, retention sweeps). One copy; no traffic from the gateway.
@@ -418,7 +353,6 @@ services:
     networks:
       i2hub-net: {}
       media-net: {}
-      search-net: {}
 
   # Opens untrusted uploads and nothing else: decodes and re-encodes images,
   # reads the text of resumes (PDF, Word). Same image as the
@@ -477,9 +411,5 @@ networks:
   # The API <-> processor link only. `internal`: no route to the
   # internet, so a compromised processor cannot send anything out.
   media-net:
-    internal: true
-  # The API <-> search engine link only. Same rule: no route to the internet
-  # and no published port, so OpenSearch can never be reached from outside.
-  search-net:
     internal: true
   i2hub-net:

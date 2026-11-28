@@ -16,22 +16,6 @@ x-backend-env: &backend-env
   MONGO_PASSWORD: ${MONGO_PASSWORD}
   MONGO_DB: ${MONGO_DB:-iihub}
   NATS_URL: ${NATS_URL:-nats://nats:4222}
-  # OpenSearch is off unless OPENSEARCH_URL is set and the `search` profile is
-  # running. Both auth variables must be set together.
-  OPENSEARCH_URL: ${OPENSEARCH_URL:-}
-  OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-}
-  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:-}
-  OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
-  OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
-  OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-1}
-  # The indexer is on when the engine and the bus are configured. Set off to
-  # pause indexing without stopping the container.
-  SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
-  # One-time copy of existing data into the index (runs once per index version;
-  # Redis marker + advisory lock). Set off to skip it.
-  SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
-  SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
-  SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
   # Offline city lookup for Active sessions (backend/geoip is mounted with the
   # code; `npm run geoip:fetch` fills it).
   GEOIP_DB_PATH: ${GEOIP_DB_PATH:-/app/geoip/dbip-city-lite.mmdb}
@@ -77,7 +61,6 @@ x-backend: &backend
     start_period: 240s
   networks:
     - iihub-net
-    - search-net
 
 services:
   postgres:
@@ -159,45 +142,8 @@ services:
       retries: 5
     networks:
       - iihub-net
-  # Search engine (OpenSearch) for the read model. Off by default: start it
-  # with `docker compose --profile search up`, and set OPENSEARCH_URL in .env.
-  # One node is for development only; two nodes are not HA, production needs
-  # three or a managed cluster. Data is a named volume here; staging uses the
-  # data disk. No port is published by staging; locally 9200 stays on loopback.
-  opensearch:
-    image: opensearchproject/opensearch:2.19.1
-    container_name: iihub-opensearch
-    restart: unless-stopped
-    profiles: ["search"]
-    environment:
-      discovery.type: single-node
-      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
-      # Local profile only. Never reuse this value anywhere else.
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:-local-search-only}
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-    ports:
-      - "127.0.0.1:9200:9200"
-    volumes:
-      - opensearch_data:/usr/share/opensearch/data
-    mem_limit: 3g
-    healthcheck:
-      # No credentials on this command line: the secret scan reads curl -u as a
-      # hardcoded password. An unauthenticated probe answering 200 or 401 over
-      # TLS already proves the node is serving; cluster status is in the docs.
-      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:9200/_cluster/health | grep -qxE '200|401'"]
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 90s
-    networks:
-      - search-net
-
-  # core serves HTTP only. async runs the same image in worker role: the search
-  # indexer/backfill, email and the other background jobs. This mirrors staging
-  # so local development and the benchmark use the same split.
+  # core serves HTTP only. async runs the same image in worker role for
+  # background jobs (email, alerts, etc.). This mirrors staging.
   core:
     <<: *backend
     container_name: iihub-core
@@ -225,7 +171,6 @@ services:
         # Staging runs core and content; here this one container answers for
         # both names, so infra/gateway/apisix.yaml works unchanged.
         aliases: [content]
-      search-net: {}
 
   async:
     <<: *backend
@@ -315,14 +260,10 @@ volumes:
     driver: local
   nats_data:
     driver: local
-  opensearch_data:
-    driver: local
   api_node_modules:
     driver: local
   web_node_modules:
     driver: local
 networks:
   iihub-net:
-    driver: bridge
-  search-net:
     driver: bridge

@@ -21,7 +21,7 @@ import { MetricsModule } from '../../libs/metrics/metrics.module';
 import { RateLimitGuard } from '../../libs/rate-limit/rate-limit.guard';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { RateLimitService } from '../../libs/rate-limit/rate-limit.service';
-import { SearchModule } from '../../libs/search/search.module';
+
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
 import { PostsModule } from '../feed-service/posts/posts.module';
 import { PlatformAdminAuthService } from '../identity-service/auth/rbac/platform-admin-auth.service';
@@ -98,7 +98,6 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
         EventsModule,
         RedisModule,
         RateLimitModule,
-        SearchModule,
         PostsModule,
         PeopleModule,
         RelationshipsModule,

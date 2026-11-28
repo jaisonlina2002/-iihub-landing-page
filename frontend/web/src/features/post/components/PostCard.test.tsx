@@ -818,6 +818,8 @@ describe('PostCard: the patent record is public, short and hidden until asked', 
     ]) {
       expect(within(record).getByText(value)).toBeInTheDocument();
     }
+    // The register details come from the owner, not from the patent office.
+    expect(record).toHaveTextContent(/not affiliated with, endorsed by, or operated by the Intellectual Property Office of India/);
     fireEvent.click(toggle);
     expect(within(record).queryByText('1432/MUMNP/2010')).toBeNull();
   });

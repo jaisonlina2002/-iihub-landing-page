@@ -1,7 +1,5 @@
-import { join } from 'node:path';
-
 import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
-import { Logger, Module } from '@nestjs/common';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import depthLimit from 'graphql-depth-limit';
 
@@ -21,6 +19,7 @@ import {
   GRAPHQL_MAX_DEPTH,
   GraphqlRateLimitService,
 } from './safety/graphql-safety';
+import { PersistedQueryMiddleware } from './safety/persisted-query.middleware';
 
 const gqlLogger = new Logger('GraphQL');
 
@@ -36,7 +35,7 @@ const gqlLogger = new Logger('GraphQL');
       inject: [PrismaService, RelationshipsService],
       useFactory: (prisma: PrismaService, relationships: RelationshipsService): Omit<ApolloDriverConfig, 'driver'> => ({
         path: '/api/graphql',
-        autoSchemaFile: join(process.cwd(), 'apps/graphql/schema.gql'),
+        autoSchemaFile: true,
         sortSchema: true,
         playground: false,
         introspection: process.env.NODE_ENV !== 'production',
@@ -52,4 +51,8 @@ const gqlLogger = new Logger('GraphQL');
   ],
   providers: [GraphqlRateLimitService, SearchResolver, PostResolver, PersonResolver],
 })
-export class GraphqlApiModule {}
+export class GraphqlApiModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(PersistedQueryMiddleware).forRoutes('/api/graphql');
+  }
+}

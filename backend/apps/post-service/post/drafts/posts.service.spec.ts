@@ -405,6 +405,56 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       expect((await posts.getPost(user, id)).title).toBe('A better title');
     });
+
+    it('an NDA-gated post needs the owner consent box: refused without it, free of charge, published with it', async () => {
+      const user = await newUser();
+      await withCredits(user, 2);
+      const { id, version } = await posts.createDraft(user, {
+        postType: 'thesis',
+        title: 'Low-cost soil sensor',
+        body: 'A description that is long enough.',
+        details: { ip: 'Ready for patent' },
+      });
+      draftIds.push(id);
+
+      const attempt = posts.publish(user, id);
+      await expect(attempt).rejects.toBeInstanceOf(UnprocessableEntityException);
+      await expect(attempt).rejects.toMatchObject({ response: { missing: ['ipPublicationConsent'] } });
+      expect(await debits(user)).toBe(0);
+
+      // An old wording version is not consent to the current one.
+      const stale = await posts.updateDraft(user, id, {
+        expectedVersion: version,
+        details: { ip: 'Ready for patent', ipPublicationConsent: '2020-01-01' },
+      });
+      await expect(posts.publish(user, id)).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+      await posts.updateDraft(user, id, {
+        expectedVersion: stale.version,
+        details: { ip: 'Ready for patent', ipPublicationConsent: '2026-11-27' },
+      });
+      const { post } = await posts.publish(user, id);
+      expect(post.status).toBe('published');
+      expect(await debits(user)).toBe(1);
+
+      // A live gated post cannot drop the consent in an edit.
+      await expect(
+        posts.updateDraft(user, id, { expectedVersion: post.version, details: { ip: 'Ready for patent' } }),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    });
+
+    it('a post that is not gated publishes without the consent box', async () => {
+      const user = await newUser();
+      await withCredits(user, 1);
+      const { id } = await posts.createDraft(user, {
+        postType: 'thesis',
+        title: 'Open hardware sensor',
+        body: 'A description that is long enough.',
+        details: { ip: 'Open source' },
+      });
+      draftIds.push(id);
+      expect((await posts.publish(user, id)).post.status).toBe('published');
+    });
   });
 
   describe('publish notification', () => {

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# i2hub-db-backup - daily PostgreSQL (and MongoDB if non-empty) backup for staging.
+# Run daily at 02:30 UTC by i2hub-db-backup.timer; by hand:
+#
+#   sudo i2hub-db-backup
+#
+# Dumps:
+#   /srv/i2hub/backups/daily/i2hub-YYYYMMDD.dump          (keep 7 newest)
+#   /srv/i2hub/backups/weekly/i2hub-YYYYMMDD.dump         (Sunday copy, keep 4 newest)
+#   /srv/i2hub/backups/daily/i2hub-mongo-YYYYMMDD.archive.gz (when Mongo holds app data)
+#
+# Verifies every new PostgreSQL dump with `pg_restore --list`. On any failure,
+# sends an alert email via i2hub-alert-mail.py to ALERT_TO (alerts.i2hub@gmail.com).
+set -euo pipefail
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+ENV_FILE=/srv/i2hub/config/staging/.env
+CONF=/etc/i2hub-alert.conf
+MAILER=/usr/local/sbin/i2hub-alert-mail.py
+DAILY_DIR=/srv/i2hub/backups/daily
+WEEKLY_DIR=/srv/i2hub/backups/weekly
+KEEP_DAILY=7
+KEEP_WEEKLY=4
+
+[[ $EUID -eq 0 ]] || { echo "Run as root (sudo)." >&2; exit 1; }
+install -d -m 700 "$DAILY_DIR" "$WEEKLY_DIR"
+
+envval() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2-; }
+ALERT_TO=alerts.i2hub@gmail.com
+ALERT_FROM=alert@i2hub.in
+[[ -f $CONF ]] && . "$CONF"
+HOST=$(hostname)
+
+send_failure_alert() {
+  local msg="$1"
+  logger -t i2hub-db-backup -p user.err "$msg"
+  local url key mail body code
+  url=$(envval CPASS_API_URL || true)
+  key=$(envval CPASS_CLIENT_SECRET || true)
+  [[ -n $url && -n $key && -f $MAILER ]] || return 0
+  [[ $url =~ ^https?:// ]] || url="https://$url"
+  [[ $key == Zoho-* ]] || key="Zoho-enczapikey $key"
+  mail=$(printf 'new|critical|backup:i2hub-db-backup|%s\n' "$msg" \
+    | SITE="$(envval WEB_HOST || echo staging)" HOST="$HOST" WHEN="$(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M IST')" python3 "$MAILER") || return 0
+  body=$(MAIL="$mail" TO="$ALERT_TO" FROM="$ALERT_FROM" python3 - <<'P'
+import json, os
+m = json.loads(os.environ["MAIL"])
+to = [{"email_address": {"address": a.strip()}} for a in os.environ["TO"].split(",") if a.strip()]
+print(json.dumps({"from": {"address": os.environ["FROM"], "name": "I2HUB server alerts"}, "to": to,
+                  "subject": m["subject"], "textbody": m["text"], "htmlbody": m["html"]}))
+P
+  )
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST "${url%/}/v1.1/email" \
+    -H "Authorization: $key" -H 'Content-Type: application/json' -H 'Accept: application/json' --data-binary "$body" || true)
+  logger -t i2hub-db-backup "alert email status=$code to=$ALERT_TO"
+}
+
+DATE=$(date -u +%Y%m%d)
+DOW=$(date -u +%u)
+PG_DUMP="$DAILY_DIR/i2hub-${DATE}.dump"
+PG_TMP="${PG_DUMP}.tmp"
+MONGO_DUMP="$DAILY_DIR/i2hub-mongo-${DATE}.archive.gz"
+MONGO_TMP="${MONGO_DUMP}.tmp"
+
+cleanup() {
+  rm -f "$PG_TMP" "$MONGO_TMP"
+}
+on_err() {
+  local line="$1"
+  cleanup
+  send_failure_alert "Daily staging database backup failed at line ${line} on ${HOST}."
+  exit 1
+}
+trap 'on_err $LINENO' ERR
+trap cleanup EXIT
+
+prune_keep() {
+  local dir="$1" pattern="$2" keep="$3"
+  mapfile -t files < <(ls -1t "$dir"/$pattern 2>/dev/null || true)
+  if (( ${#files[@]} > keep )); then
+    for old in "${files[@]:keep}"; do
+      rm -f "$old"
+    done
+  fi
+}
+
+# 1. PostgreSQL dump + pg_restore --list verification
+docker exec i2hub-postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$PG_TMP"
+[[ -s $PG_TMP ]] || { echo "PostgreSQL dump is empty." >&2; false; }
+docker exec -i i2hub-postgres pg_restore --list < "$PG_TMP" > /dev/null
+mv "$PG_TMP" "$PG_DUMP"
+chmod 600 "$PG_DUMP"
+
+if [[ $DOW -eq 7 ]]; then
+  cp -p "$PG_DUMP" "$WEEKLY_DIR/i2hub-${DATE}.dump"
+fi
+prune_keep "$DAILY_DIR" 'i2hub-[0-9]*.dump' "$KEEP_DAILY"
+prune_keep "$WEEKLY_DIR" 'i2hub-[0-9]*.dump' "$KEEP_WEEKLY"
+
+# 2. MongoDB dump (only if i2hub-mongo is running and holds app data)
+if docker inspect -f '{{.State.Running}}' i2hub-mongo 2>/dev/null | grep -q true; then
+  has_data=$(docker exec i2hub-mongo sh -c \
+    'mongosh --quiet ${MONGO_INITDB_ROOT_USERNAME:+-u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin} --eval "print(db.getMongo().getDBNames().filter(d => ![\"admin\",\"config\",\"local\"].includes(d)).some(d => db.getSiblingDB(d).getCollectionNames().length > 0))"' \
+    | tail -1 | tr -d '\r')
+  if [[ $has_data == true ]]; then
+    docker exec i2hub-mongo sh -c \
+      'mongodump ${MONGO_INITDB_ROOT_USERNAME:+-u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin} --archive --gzip' \
+      > "$MONGO_TMP"
+    gzip -t "$MONGO_TMP"
+    mv "$MONGO_TMP" "$MONGO_DUMP"
+    chmod 600 "$MONGO_DUMP"
+    if [[ $DOW -eq 7 ]]; then
+      cp -p "$MONGO_DUMP" "$WEEKLY_DIR/i2hub-mongo-${DATE}.archive.gz"
+    fi
+    prune_keep "$DAILY_DIR" 'i2hub-mongo-[0-9]*.archive.gz' "$KEEP_DAILY"
+    prune_keep "$WEEKLY_DIR" 'i2hub-mongo-[0-9]*.archive.gz' "$KEEP_WEEKLY"
+  fi
+fi
+
+logger -t i2hub-db-backup "backup ok: $(ls -lh "$PG_DUMP" | awk '{print $5, $9}')"

@@ -1,0 +1,7 @@
+[Unit]
+Description=I2HUB daily PostgreSQL and MongoDB backup (infra/server/i2hub-db-backup)
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/i2hub-db-backup

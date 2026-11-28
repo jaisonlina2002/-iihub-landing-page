@@ -17,6 +17,10 @@ name: IIHub AEMS CI Pipeline
 # of two runs interleaved and both finished late; as one job, a run starts only
 # when the previous run has finished, and every run waits its turn. Nothing is
 # cancelled: a second push to the same branch queues behind the first.
+# (A separate "Fast checks" job, 2026-11-28, brought the interleaving back and
+# repeated install/lint/tsc; it was folded back in. The cheap checks - lint and
+# type check for both parts - now come first in this job, and a type error
+# skips the expensive steps of that part, so a broken push fails in ~2 min.)
 #
 # WHAT RUNS (scripts/ci-plan.py decides; its header has the full rules):
 #   - Compared with the green run (any branch) with the fewest changed files:
@@ -25,7 +29,12 @@ name: IIHub AEMS CI Pipeline
 #   - Each part (backend, frontend, gateway) only when its files changed.
 #   - Tests: only those related to the changed files, plus the audit tests,
 #     unless the change touches dependencies, test set-up, the database library
-#     or CI itself: then the full suite.
+#     or the Node version: then the full suite.
+#   - A change to CI itself (this file, ci-plan.py, ci-test-dbs.sh) runs every
+#     step once on the smallest input, not the full suites; start a manual run
+#     with "full" when a change needs everything.
+#   - The production container check only when the image or start-up wiring
+#     changes (Dockerfile, dependencies, apps/platform, schema) or in a full run.
 #   - A migration/schema change gets a database check (empty-DB migrations,
 #     schema validation, drift, tsc, related/owner tests) instead of the full
 #     suite. Sign-in/OTP code gets auth/ + otp/ tests with coverage and the
@@ -80,8 +89,8 @@ on:
       workers:
         description: Backend Jest workers for a full run (use 1 for the single-worker Sprint 6 check)
         type: choice
-        options: ['2', '1']
-        default: '2'
+        options: ['3', '2', '1']
+        default: '3'
 
 # Per branch: the run in progress always finishes, and only the NEWEST push
 # waits behind it. A push made while an older run of the same branch is still
@@ -96,14 +105,10 @@ jobs:
   ci:
     name: CI
     runs-on: [ self-hosted, i2hub ]
-    # Backend (20) + frontend (20) + gateway (10) at most. Time spent waiting
-    # in the queue does not count.
     timeout-minutes: 50
     permissions:
       contents: read
       actions: read
-    # Every run step goes through scripts/ci-step.sh: the same bash as GitHub's
-    # default, and its output is kept so the last step can say why a step failed.
     defaults:
       run:
         shell: bash --noprofile --norc ${{ github.workspace }}/scripts/ci-step.sh {0}
@@ -112,13 +117,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Every folder people navigate into keeps a README (what it is for, what
-      # is inside). Takes about a second, so it runs on every CI run.
-      # One Node set-up for every part. npm's download cache is the runner's own
-      # ~/.npm, which persists between jobs, so GitHub's cache service is not
-      # used here (it would re-download ~354 MB on every run).
       - name: Set up Node.js
         uses: actions/setup-node@v4
+        # No `cache: npm`: the runner's own ~/.npm survives between jobs, so
+        # npm ci is already served locally; the Actions cache only added a
+        # ~25 s download and upload. Node itself comes from the tool cache.
         with:
           node-version-file: .nvmrc
 
@@ -126,7 +129,6 @@ jobs:
         id: readme
         run: |
           node scripts/check-readmes.mjs
-          # The ignored paths above and scripts/ci_paths.py must stay the same list.
           python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
             || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
 
@@ -150,20 +152,13 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 
       # Test databases for the backend: only when backend checks run. Started
-      # now and checked just before the migrations, so they boot while
-      # dependencies install. The job-end hook removes them.
+      # now without waiting, so they boot while dependencies install and the
+      # type checks run; the migrate step waits for them (scripts/ci-test-dbs.sh).
+      # The job-end hook removes them.
       - name: "Backend: Start test databases"
         id: be_dbs
         if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
-        run: |
-          set -euo pipefail
-          docker rm -f ci-postgres ci-redis ci-mongo >/dev/null 2>&1 || true
-          docker run -d --name ci-postgres -p 5432:5432 \
-            -e POSTGRES_USER=aems_user -e POSTGRES_PASSWORD=aems_password -e POSTGRES_DB=iihub_aems_test \
-            postgres:16-alpine >/dev/null
-          docker run -d --name ci-redis -p 6379:6379 redis:7-alpine >/dev/null
-          docker run -d --name ci-mongo -p 27017:27017 mongo:7 >/dev/null
-          echo "Postgres, Redis and Mongo starting."
+        run: bash scripts/ci-test-dbs.sh start
 
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
@@ -236,6 +231,40 @@ jobs:
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
+      # ---------------------------------------------------------------
+      # FRONTEND cheap checks, before the backend's slow steps, so a type
+      # error in either part shows in the first couple of minutes.
+      # ---------------------------------------------------------------
+      - name: "Frontend: Install Dependencies"
+        id: fe_install
+        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm ci --no-audit --no-fund
+
+      - name: "Frontend: Security: dependency vulnerabilities"
+        id: fe_audit
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: "Frontend: Fix Binary Permissions"
+        id: fe_perm
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: chmod -R +x node_modules/.bin/ || true
+
+      - name: "Frontend: Code Quality (Lint)"
+        id: fe_lint
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm run lint --if-present
+
+      - name: "Frontend: Type Check (tsc)"
+        id: fe_tsc
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npx --no-install tsc --noEmit
+
       - name: "Backend: Apply Migrations (migrate:deploy)"
         id: be_migrate
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
@@ -248,13 +277,7 @@ jobs:
         # migrate:deploy never prompts and never drops data - it fails loudly
         # instead, which is why this does not need --force.
         run: |
-          for i in $(seq 1 60); do
-            docker exec ci-postgres pg_isready -q -U aems_user && docker exec ci-redis redis-cli ping >/dev/null \
-              && docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null 2>&1 && break
-            [ "$i" = 60 ] && { echo "::error::Test databases did not start in 60 s"; docker ps -a; exit 1; }
-            sleep 1
-          done
-          echo "Test databases ready."
+          bash ../scripts/ci-test-dbs.sh wait
           npm run migrate:deploy
 
       # A migration/schema change uses `dbcheck` instead of the full backend
@@ -298,7 +321,7 @@ jobs:
 
       - name: "Backend: Run Test Suites"
         id: be_test
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -309,15 +332,15 @@ jobs:
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
-          # Sized for the runner: 2 CPUs and 7 GB (infra/server/setup-runner.sh).
-          # 2 workers, 2.5 GB heap each (+ the databases, ~0.6 GB). A worker that
+          # Sized for the runner: 3.5 CPUs and 8 GB (infra/server/setup-runner.sh).
+          # 3 workers, 2 GB heap each (+ the databases, ~0.6 GB). A worker that
           # holds more than 1.5 GB between test files is restarted, the usual
           # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
           # still runs out of memory, it is repeated once with 1 worker.
           # A manual full run can force 1 worker with the `workers` input
           # (Sprint 6 single-worker verification).
-          NODE_OPTIONS: "--max-old-space-size=2560"
-          JEST_WORKERS: ${{ inputs.workers || '2' }}
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          JEST_WORKERS: ${{ inputs.workers || '3' }}
           PLAN: ${{ steps.decide.outputs.backend }}
           COVERAGE: ${{ steps.decide.outputs.coverage }}
         run: |
@@ -421,7 +444,7 @@ jobs:
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
         id: be_e2e
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -436,59 +459,125 @@ jobs:
 
       - name: "Backend: Build Service"
         id: be_build
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
           npm run build
           DATABASE_URL="postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test" REDIS_HOST="localhost" REDIS_PORT="6379" npm run test:graphql-e2e --if-present
 
+      - name: "Backend: Real container start check (http & worker)"
+        id: be_container
+        if: ${{ !cancelled() && steps.be_build.outcome == 'success' && steps.decide.outputs.container == 'true' }}
+        run: |
+          set -euo pipefail
+          IMAGE_TAG="i2hub-backend-ci:${{ github.run_id }}"
+          HTTP_CTR="ci-backend-http-${{ github.run_id }}"
+          WORKER_CTR="ci-backend-worker-${{ github.run_id }}"
+          cleanup() {
+            docker rm -f "$HTTP_CTR" "$WORKER_CTR" >/dev/null 2>&1 || true
+            docker rmi -f "$IMAGE_TAG" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build -f backend/Dockerfile --target production -t "$IMAGE_TAG" .
+
+          COMMON_ARGS=(
+            --network host
+            --read-only
+            --user 10001:10001
+            --cap-drop ALL
+            --security-opt no-new-privileges:true
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m
+            -e NODE_ENV=production
+            -e PORT=14000
+            -e DATABASE_URL=postgresql://aems_user:aems_password@127.0.0.1:5432/iihub_aems_test
+            -e REDIS_HOST=127.0.0.1
+            -e REDIS_PORT=6379
+            -e MONGODB_URL=mongodb://127.0.0.1:27017
+            -e MONGO_DB=iihub_ci_test
+            -e JWT_SECRET=ci-only-jwt-secret-not-used-in-any-real-environment
+            -e JWT_EXPIRES_IN=30m
+            -e MEDIA_ROOT=/tmp/media/i2hub
+            -e POST_ATTACHMENTS_DIR=/tmp/media/i2hub
+            -e MEDIA_ENCRYPTION=off
+            -e MALWARE_SCANNER=off
+          )
+
+          check_http() {
+            echo "Starting production backend container (APP_ROLE=http)..."
+            docker run -d --name "$HTTP_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=http "$IMAGE_TAG" >/dev/null
+            ready=0
+            for _ in $(seq 1 60); do
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$HTTP_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::http container exited before becoming healthy."
+                docker logs --tail 100 "$HTTP_CTR" || true
+                return 1
+              fi
+              code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:14000/health || echo 000)
+              if [ "$code" = "200" ]; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "::error::http container did not return GET /health 200 within 60s."
+              docker logs --tail 100 "$HTTP_CTR" || true
+              return 1
+            fi
+            echo "http container healthy (GET /health -> 200)."
+          }
+
+          check_worker() {
+            echo "Starting production backend container (APP_ROLE=worker)..."
+            docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker -e PORT=14001 "$IMAGE_TAG" >/dev/null
+            for _ in $(seq 1 5); do
+              sleep 2
+              if ! [ "$(docker inspect -f '{{.State.Running}}' "$WORKER_CTR" 2>/dev/null || echo false)" = "true" ]; then
+                echo "::error::worker container exited within 10s."
+                docker logs --tail 100 "$WORKER_CTR" || true
+                return 1
+              fi
+            done
+            echo "worker container stayed up for 10s."
+          }
+
+          check_http >"$RUNNER_TEMP/be-http.log" 2>&1 &
+          pid_http=$!
+          check_worker >"$RUNNER_TEMP/be-worker.log" 2>&1 &
+          pid_worker=$!
+
+          rc_http=0; rc_worker=0
+          wait "$pid_http" || rc_http=$?
+          wait "$pid_worker" || rc_worker=$?
+          cat "$RUNNER_TEMP/be-http.log" "$RUNNER_TEMP/be-worker.log"
+          if [ "$rc_http" -ne 0 ] || [ "$rc_worker" -ne 0 ]; then
+            exit 1
+          fi
+
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
-      - name: "Frontend: Install Dependencies"
-        id: fe_install
-        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm ci --no-audit --no-fund
-
-      - name: "Frontend: Security: dependency vulnerabilities"
-        id: fe_audit
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: "Frontend: Fix Binary Permissions"
-        id: fe_perm
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: chmod -R +x node_modules/.bin/ || true
-
-      - name: "Frontend: Code Quality (Lint)"
-        id: fe_lint
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm run lint --if-present
-
       - name: "Frontend: Run Component Tests"
         id: fe_test
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
         run: |
-          # 2 workers: Jest counts the server's CPUs, not the runner's 2.
-          if [ "$PLAN" = full ]; then npm test --if-present -- --maxWorkers=2; exit $?; fi
+          # 3 workers: Jest counts the server's 4 CPUs, not the runner's 3.5.
+          if [ "$PLAN" = full ]; then npm test --if-present -- --maxWorkers=3; exit $?; fi
           mapfile -t files < "$RUNNER_TEMP/ci-frontend-files.txt"
           echo "Changed: ${#files[@]} file(s)"
           if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
-          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
+          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=3
 
       # Next.js keeps compiled pages in .next/cache: restoring the last run's
       # cache rebuilds only what changed (about 100 s -> 30-40 s). Checkout
       # deletes untracked files, so it lives in the Actions cache, keyed on
       # the lock file (new dependencies start a fresh cache).
       - name: "Frontend: Restore the build cache"
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         uses: actions/cache@v4
         with:
           path: frontend/web/.next/cache
@@ -498,7 +587,7 @@ jobs:
 
       - name: "Frontend: Build Next.js Application"
         id: fe_build
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           NEXT_TELEMETRY_DISABLED: 1

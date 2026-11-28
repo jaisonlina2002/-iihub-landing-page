@@ -15,7 +15,6 @@ import { DigestService } from '../../../libs/mail/digest.service';
 import { EmailOutboxService } from '../../../libs/mail/email-outbox.service';
 import { MailService } from '../../../libs/mail/mail.service';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
-import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { SearchPrivacyService } from '../../search-service/search/search-privacy.service';
 import { SearchService } from '../../search-service/search/search.service';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
@@ -117,8 +116,7 @@ describeDb('Notification privacy (real database)', () => {
         EngagementService,
         RelationshipsService,
         SearchService,
-        { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
-        { provide: SearchMetricsService, useValue: { recordFallback: jest.fn(), measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
+        { provide: SearchMetricsService, useValue: { measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
         {
           provide: SearchPrivacyService,
           useValue: {
