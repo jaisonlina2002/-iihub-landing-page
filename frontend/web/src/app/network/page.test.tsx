@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 
 import NetworkPage from './page';
 
-const fetchConnections = jest.fn();
+const fetchConnectionsView = jest.fn();
+const fetchConnectionsSummary = jest.fn();
 const fetchPending = jest.fn();
 const fetchFollowing = jest.fn();
 const acceptConnection = jest.fn();
@@ -25,7 +26,8 @@ const matched = {
   ],
 };
 jest.mock('@/features/relationship/api/network', () => ({
-  fetchConnections: (...a: unknown[]) => fetchConnections(...a),
+  fetchConnectionsView: (...a: unknown[]) => fetchConnectionsView(...a),
+  fetchConnectionsSummary: (...a: unknown[]) => fetchConnectionsSummary(...a),
   fetchPending: (...a: unknown[]) => fetchPending(...a),
   fetchFollowing: (...a: unknown[]) => fetchFollowing(...a),
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
@@ -47,21 +49,31 @@ jest.mock('@/shared/layout/AppShell', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+const summary = (total: number, categories: Record<string, number> = {}, groups: unknown[] = []) => ({
+  total,
+  categories: { college: 0, school: 0, work: 0, other_education: 0, none: 0, ...categories },
+  groups,
+});
+const HEBER = { category: 'college', group: 'college:name:bishop heber college', name: 'Bishop Heber College', count: 2 };
+const ZOHO_GROUP = { category: 'work', group: `work:id:${ZOHO}`, name: 'Zoho', count: 2 };
+const TCS = { category: 'work', group: 'work:name:tcs', name: 'TCS', count: 1 };
+
 const person = (n: number) => ({ id: `u${n}`, fullName: `Person ${n}`, username: `p${n}`, avatarUrl: null, location: 'Chennai' });
 
 describe('My network page', () => {
   beforeEach(() => {
-    [fetchConnections, fetchPending, fetchFollowing, acceptConnection, unfollowOrg, fetchSuggestions, fetchBlocked, blockPerson, unblockPerson, sendConnectionRequest, fetchHowMetContext].forEach((fn) => fn.mockReset());
+    [fetchConnectionsView, fetchConnectionsSummary, fetchPending, fetchFollowing, acceptConnection, unfollowOrg, fetchSuggestions, fetchBlocked, blockPerson, unblockPerson, sendConnectionRequest, fetchHowMetContext].forEach((fn) => fn.mockReset());
     fetchSuggestions.mockResolvedValue({ items: [] });
     fetchBlocked.mockResolvedValue({ items: [], nextCursor: null });
-    fetchConnections.mockResolvedValue({ items: [], nextCursor: null });
+    fetchConnectionsView.mockResolvedValue({ items: [], nextCursor: null });
+    fetchConnectionsSummary.mockResolvedValue(summary(0));
     fetchPending.mockResolvedValue({ items: [], nextCursor: null });
     fetchFollowing.mockResolvedValue({ items: [], nextCursor: null });
   });
 
   it('shows people-row skeletons while a list loads, then the rows', async () => {
     let answer!: (value: unknown) => void;
-    fetchConnections.mockReturnValue(new Promise((r) => (answer = r)));
+    fetchConnectionsView.mockReturnValue(new Promise((r) => (answer = r)));
     render(<NetworkPage />);
 
     const skeleton = screen.getByTestId('list-skeleton');
@@ -69,19 +81,19 @@ describe('My network page', () => {
     expect(skeleton).toHaveTextContent('Loading your connections…');
     expect(screen.getAllByTestId('skeleton-row').length).toBeGreaterThan(0);
 
-    answer({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    answer({ items: [{ id: 'c1', since: '', user: person(1), shared: [] }], nextCursor: null });
     await waitFor(() => expect(screen.queryByTestId('list-skeleton')).toBeNull());
   });
 
   it('lists connections and loads the next page with the cursor', async () => {
-    fetchConnections
-      .mockResolvedValueOnce({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: 'CUR' })
-      .mockResolvedValueOnce({ items: [{ id: 'c2', since: '', user: person(2) }], nextCursor: null });
+    fetchConnectionsView
+      .mockResolvedValueOnce({ items: [{ id: 'c1', since: '', user: person(1), shared: [] }], nextCursor: 'CUR' })
+      .mockResolvedValueOnce({ items: [{ id: 'c2', since: '', user: person(2), shared: [] }], nextCursor: null });
     render(<NetworkPage />);
 
     expect(await screen.findByText('Person 1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    expect(fetchConnections).toHaveBeenLastCalledWith('CUR');
+    expect(fetchConnectionsView).toHaveBeenLastCalledWith({ category: undefined, q: '', sort: 'recent' }, 'CUR');
     expect(await screen.findByText('Person 2')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
@@ -122,7 +134,7 @@ describe('My network page', () => {
   });
 
   it('blocks a connection in two steps and takes them off the list', async () => {
-    fetchConnections.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    fetchConnectionsView.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1), shared: [] }], nextCursor: null });
     blockPerson.mockResolvedValue({});
     render(<NetworkPage />);
 
@@ -187,7 +199,7 @@ describe('My network page', () => {
   });
 
   it("moves between tabs with the arrow keys, Home and End, and names each row's buttons after the person", async () => {
-    fetchConnections.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    fetchConnectionsView.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1), shared: [] }], nextCursor: null });
     render(<NetworkPage />);
 
     const first = screen.getByRole('tab', { name: 'Connections' });
@@ -233,5 +245,111 @@ describe('My network page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Withdraw' }));
     expect(withdrawConnection).toHaveBeenCalledWith('r9');
     await waitFor(() => expect(screen.queryByText('Person 5')).not.toBeInTheDocument());
+  });
+
+  describe('connections by what you share', () => {
+    it('shows the total once and a chip per category that has anyone, counted in people', async () => {
+      fetchConnectionsSummary.mockResolvedValue(summary(4, { college: 2, work: 3, none: 1 }, [HEBER, ZOHO_GROUP, TCS]));
+      render(<NetworkPage />);
+
+      expect(await screen.findByText('4 connections')).toBeInTheDocument();
+      const chips = screen.getByRole('group', { name: 'Show connections by what you share' });
+      expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'All 4',
+        'College / Institute 2',
+        'Work 3',
+        'Other connections 1',
+      ]);
+      expect(within(chips).getByRole('button', { name: /All/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('lists the groups of a category, opens the first, and loads a group when it is opened', async () => {
+      fetchConnectionsSummary.mockResolvedValue(summary(4, { college: 2, work: 3 }, [HEBER, ZOHO_GROUP, TCS]));
+      fetchConnectionsView.mockImplementation((filter: { group?: string }) =>
+        Promise.resolve(
+          filter.group === `work:id:${ZOHO}`
+            ? {
+                items: [
+                  {
+                    id: 'c1',
+                    since: '',
+                    user: person(1),
+                    shared: [{ category: 'work', group: `work:id:${ZOHO}`, name: 'Zoho', current: true, startYear: null, endYear: null }],
+                  },
+                ],
+                nextCursor: null,
+              }
+            : filter.group === 'work:name:tcs'
+              ? {
+                  items: [
+                    {
+                      id: 'c2',
+                      since: '',
+                      user: person(2),
+                      shared: [{ category: 'work', group: 'work:name:tcs', name: 'TCS', current: false, startYear: 2019, endYear: 2021 }],
+                    },
+                  ],
+                  nextCursor: null,
+                }
+              : { items: [], nextCursor: null },
+        ),
+      );
+      render(<NetworkPage />);
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Work/ }));
+      const zoho = screen.getByRole('button', { name: 'Zoho 2 connections' });
+      const tcs = screen.getByRole('button', { name: 'TCS 1 connection' });
+      expect(zoho).toHaveAttribute('aria-expanded', 'true');
+      expect(tcs).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText(/listed under each/)).toBeInTheDocument();
+      expect(await screen.findByText('Person 1')).toBeInTheDocument();
+      expect(screen.getByText('Current')).toBeInTheDocument();
+      expect(fetchConnectionsView).toHaveBeenCalledWith({ category: 'work', group: `work:id:${ZOHO}`, q: '', sort: 'recent' }, undefined);
+
+      await userEvent.click(tcs);
+      expect(tcs).toHaveAttribute('aria-expanded', 'true');
+      expect(await screen.findByText('Person 2')).toBeInTheDocument();
+      expect(screen.getByText('Previous')).toBeInTheDocument();
+      await userEvent.click(zoho);
+      expect(screen.queryByText('Person 1')).not.toBeInTheDocument();
+    });
+
+    it('lists people who share nothing with you under Other connections', async () => {
+      fetchConnectionsSummary.mockResolvedValue(summary(1, { none: 1 }));
+      render(<NetworkPage />);
+      await userEvent.click(await screen.findByRole('button', { name: /^Other connections/ }));
+      await waitFor(() => expect(fetchConnectionsView).toHaveBeenLastCalledWith({ category: 'none', q: '', sort: 'recent' }, undefined));
+    });
+
+    it('searches after typing stops, and sorts by name', async () => {
+      fetchConnectionsSummary.mockImplementation((q?: string) => Promise.resolve(q ? summary(1, { college: 1 }) : summary(5)));
+      render(<NetworkPage />);
+      expect(await screen.findByText('5 connections')).toBeInTheDocument();
+
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search connections' }), ' heber ');
+      expect(await screen.findByText('1 connection matches')).toBeInTheDocument();
+      expect(fetchConnectionsSummary).toHaveBeenLastCalledWith('heber');
+      expect(fetchConnectionsView).toHaveBeenLastCalledWith({ category: undefined, q: 'heber', sort: 'recent' }, undefined);
+      expect(await screen.findByText('No connections match “heber”')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('combobox', { name: 'Sort connections' }));
+      await userEvent.click(screen.getByRole('option', { name: 'Name (A–Z)' }));
+      await waitFor(() => expect(fetchConnectionsView).toHaveBeenLastCalledWith({ category: undefined, q: 'heber', sort: 'name' }, undefined));
+    });
+
+    it('takes a removed person off the list and counts again', async () => {
+      const { removeConnection } = jest.requireMock('@/features/relationship/api/network') as { removeConnection: jest.Mock };
+      removeConnection.mockResolvedValue({});
+      fetchConnectionsSummary.mockResolvedValueOnce(summary(1)).mockResolvedValue(summary(0));
+      fetchConnectionsView.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1), shared: [] }], nextCursor: null });
+      render(<NetworkPage />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'More actions for Person 1' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Remove connection' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      expect(removeConnection).toHaveBeenCalledWith('u1');
+      await waitFor(() => expect(screen.queryByText('Person 1')).not.toBeInTheDocument());
+      expect(await screen.findByText('0 connections')).toBeInTheDocument();
+    });
   });
 });
