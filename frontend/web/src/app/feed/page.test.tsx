@@ -322,12 +322,12 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.queryByText(/Verified talent only/i)).toBeNull();
   });
 
-  it('puts the feed ahead of the side cards on a phone, and keeps one side column on a laptop and three on a wide screen', () => {
+  it('puts the profile card first, then the feed, then the side cards on a phone, and keeps one side column on a laptop and three on a wide screen', () => {
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     const main = screen.getByTestId('feed-list').closest('.order-1');
     expect(main).not.toBeNull();
     expect(main).toHaveClass('lg:col-start-1', 'xl:col-start-2');
-    expect(screen.getByRole('complementary', { name: 'Your profile' })).toHaveClass('order-2', 'xl:col-start-1');
+    expect(screen.getByRole('complementary', { name: 'Your profile' })).toHaveClass('order-first', 'xl:col-start-1');
     expect(screen.getByRole('complementary', { name: 'Side panels' })).toHaveClass('order-3', 'xl:col-start-3');
   });
 
