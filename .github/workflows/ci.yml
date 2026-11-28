@@ -29,7 +29,12 @@ name: IIHub AEMS CI Pipeline
 #   - Each part (backend, frontend, gateway) only when its files changed.
 #   - Tests: only those related to the changed files, plus the audit tests,
 #     unless the change touches dependencies, test set-up, the database library
-#     or CI itself: then the full suite.
+#     or the Node version: then the full suite.
+#   - A change to CI itself (this file, ci-plan.py, ci-test-dbs.sh) runs every
+#     step once on the smallest input, not the full suites; start a manual run
+#     with "full" when a change needs everything.
+#   - The production container check only when the image or start-up wiring
+#     changes (Dockerfile, dependencies, apps/platform, schema) or in a full run.
 #   - A migration/schema change gets a database check (empty-DB migrations,
 #     schema validation, drift, tsc, related/owner tests) instead of the full
 #     suite. Sign-in/OTP code gets auth/ + otp/ tests with coverage and the
