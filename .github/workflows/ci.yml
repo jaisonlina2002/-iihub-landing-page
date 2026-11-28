@@ -573,6 +573,10 @@ jobs:
             -e MONGO_DB=iihub_ci_test
             -e JWT_SECRET=ci-only-jwt-secret-not-used-in-any-real-environment
             -e JWT_EXPIRES_IN=30m
+            -e MEDIA_ROOT=/tmp/media/i2hub
+            -e POST_ATTACHMENTS_DIR=/tmp/media/i2hub
+            -e MEDIA_ENCRYPTION=off
+            -e MALWARE_SCANNER=off
           )
 
           echo "Starting production backend container (APP_ROLE=http)..."
