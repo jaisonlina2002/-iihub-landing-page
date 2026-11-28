@@ -32,3 +32,10 @@ export function isOriginAllowed(origin: string | undefined | null): boolean {
   if (!origin) return true;
   return list.includes(origin);
 }
+
+/** Fail fast in production if CORS_ORIGINS is missing so credentials are never open to all origins. */
+export function assertProductionCorsOrigins(): void {
+  if (process.env.NODE_ENV === 'production' && !allowedOrigins()) {
+    throw new Error('CORS_ORIGINS must be configured in production.');
+  }
+}

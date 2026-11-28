@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 
-import { allowedOrigins, isOriginAllowed } from './cors-origins';
+import { allowedOrigins, assertProductionCorsOrigins, isOriginAllowed } from './cors-origins';
 
 describe('CORS / socket origin allowlist', () => {
   const saved = process.env.CORS_ORIGINS;
+  const savedEnv = process.env.NODE_ENV;
   afterEach(() => {
     if (saved === undefined) delete process.env.CORS_ORIGINS;
     else process.env.CORS_ORIGINS = saved;
+    if (savedEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = savedEnv;
   });
 
   it('allows every origin when no list is configured (local development)', () => {
@@ -34,5 +37,13 @@ describe('CORS / socket origin allowlist', () => {
     process.env.CORS_ORIGINS = ' https://a.example , ,https://b.example ';
     expect(allowedOrigins()).toEqual(['https://a.example', 'https://b.example']);
     expect(isOriginAllowed('https://b.example')).toBe(true);
+  });
+
+  it('throws in production when CORS_ORIGINS is missing', () => {
+    delete process.env.CORS_ORIGINS;
+    process.env.NODE_ENV = 'production';
+    expect(() => assertProductionCorsOrigins()).toThrow('CORS_ORIGINS must be configured in production.');
+    process.env.CORS_ORIGINS = 'https://staging.i2hub.in';
+    expect(() => assertProductionCorsOrigins()).not.toThrow();
   });
 });
