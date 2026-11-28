@@ -327,14 +327,14 @@ jobs:
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
-          # Sized for the runner: 3.5 CPUs and 10 GB (infra/server/setup-runner.sh).
-          # 3 workers, 2.5 GB heap each (+ the databases, ~0.6 GB). A worker that
+          # Sized for the runner: 3.5 CPUs and 8 GB (infra/server/setup-runner.sh).
+          # 3 workers, 2 GB heap each (+ the databases, ~0.6 GB). A worker that
           # holds more than 1.5 GB between test files is restarted, the usual
           # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
           # still runs out of memory, it is repeated once with 1 worker.
           # A manual full run can force 1 worker with the `workers` input
           # (Sprint 6 single-worker verification).
-          NODE_OPTIONS: "--max-old-space-size=2560"
+          NODE_OPTIONS: "--max-old-space-size=2048"
           JEST_WORKERS: ${{ inputs.workers || '3' }}
           PLAN: ${{ steps.decide.outputs.backend }}
           COVERAGE: ${{ steps.decide.outputs.coverage }}

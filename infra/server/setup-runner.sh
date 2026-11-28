@@ -42,10 +42,10 @@ AREA_IMG=/var/lib/i2hub-runner.img
 AREA=/srv/runner
 AREA_SIZE=38G
 # 3.5 of 4 CPUs at half the site's CPU/IO priority (CPUWeight/IOWeight 50):
-# under contention the staging containers get CPU first. 10 GB: the site
-# itself uses ~1.5 GB since OpenSearch was removed (2026-11-28).
+# under contention the staging containers get CPU first. 8 GB: 3 Jest workers
+# x 2 GB heap + the test databases (~0.6 GB).
 CPU_QUOTA=350%
-MEM_MAX=10G
+MEM_MAX=8G
 # The only images kept between jobs: the public base images CI starts on every
 # run (test databases, gateway check). Everything else, including the app
 # images a deploy builds, is deleted after each job. Keep in step with the
