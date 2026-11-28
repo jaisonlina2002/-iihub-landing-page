@@ -16,7 +16,8 @@ export class PersistedQueryMiddleware implements NestMiddleware {
     } catch (error) {
       if (error instanceof GraphQLError) {
         const status = (error.extensions?.http as { status?: number } | undefined)?.status ?? HttpStatus.BAD_REQUEST;
-        return res.status(status).json({ errors: [{ message: error.message, extensions: { code: error.extensions?.code } }] });
+        res.status(status).json({ errors: [{ message: error.message, extensions: { code: error.extensions?.code } }] });
+        return;
       }
       return next(error);
     }
