@@ -529,7 +529,7 @@ export class MessagingService {
     }
     if (attachmentIds.length) {
       const count = await this.prisma.messageAttachment.count({
-        where: { id: { in: attachmentIds }, conversationId, uploaderId: me, messageId: null, scanStatus: 'clean' },
+        where: { id: { in: attachmentIds }, conversationId, uploaderId: me, messageId: null, scanStatus: { in: ['pending', 'clean'] } },
       });
       if (count !== new Set(attachmentIds).size) throw new BadRequestException('One of those files is no longer available.');
     }
@@ -554,12 +554,12 @@ export class MessagingService {
     return { conversationId, [flag]: value };
   }
 
-  /** Validate and store a chat file. The upload guard judges its bytes. */
+  /** Validate and store a chat file in quarantine until ClamAV marks it clean. */
   async uploadAttachment(me: string, conversationId: string, file: IncomingChatFile | undefined) {
     await this.participantThread(me, conversationId);
     const checked = await inspectChatUpload(file);
     const storageRef = randomUUID();
-    await this.storage.put('clean', storageRef, createReadStream(file!.path));
+    await this.storage.put('quarantine', storageRef, createReadStream(file!.path));
     const row = await this.prisma.messageAttachment.create({
       data: {
         id: randomUUID(),
@@ -569,6 +569,7 @@ export class MessagingService {
         contentType: checked.mime,
         sizeBytes: file!.size,
         storageRef,
+        scanStatus: 'pending',
       },
     });
     return {
@@ -576,6 +577,7 @@ export class MessagingService {
       fileName: row.fileName,
       contentType: row.contentType,
       sizeBytes: row.sizeBytes,
+      scanStatus: row.scanStatus,
       createdAt: row.createdAt,
     };
   }

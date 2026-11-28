@@ -114,12 +114,12 @@ export class MessagingController {
     }),
     TempUploadCleanupInterceptor,
   )
-  uploadAttachment(
+  async uploadAttachment(
     @CurrentSession() s: SessionPrincipal,
     @Param('id', new ParseUUIDPipe()) id: string,
     @UploadedFile() file: IncomingChatFile | undefined,
   ) {
-    return { attachment: this.messaging.uploadAttachment(s.userId, id, file) };
+    return { attachment: await this.messaging.uploadAttachment(s.userId, id, file) };
   }
 
   @Get('conversations/:id/attachments/:attachmentId/file')

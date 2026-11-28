@@ -8,12 +8,15 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { webAppUrl } from '../../../libs/mail/digest.service';
 import { EmailOutboxService } from '../../../libs/mail/email-outbox.service';
 import { EXPIRED_TEXT, REQUEST_EXPIRY_BATCH, REQUEST_EXPIRY_DAYS, REQUEST_EXPIRY_SWEEP_MS } from './messaging.constants';
+import { MessagingAttachmentScanService } from './messaging-attachment-scan.service';
 import { MessagingService } from './messaging.service';
 
 /** Email alerts go out for unread messages older than this, at most once a day per person. */
 export const ALERT_DELAY_MINUTES = 15;
 export const ALERT_SWEEP_MS = 15 * 60 * 1000;
 export const ALERT_BATCH = 200;
+const CHAT_SCAN_INTERVAL_MS = 2_000;
+const CHAT_PURGE_INTERVAL_MS = 6 * 60 * 60_000;
 
 /**
  * Messaging's background work, only in the worker role (APP_ROLE, libs/common/app-role.ts):
@@ -36,6 +39,7 @@ export class MessagingWorkerService implements OnApplicationBootstrap, OnModuleD
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly config: ConfigService,
     @Optional() private readonly outbox?: EmailOutboxService,
+    @Optional() private readonly attachmentScans?: MessagingAttachmentScanService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -45,6 +49,13 @@ export class MessagingWorkerService implements OnApplicationBootstrap, OnModuleD
     expire.unref();
     alerts.unref();
     this.timers.push(expire, alerts);
+    if (this.attachmentScans && process.env.ATTACHMENT_SCAN_WORKER !== 'off') {
+      const scan = setInterval(() => void this.safely('attachment_scan', async () => (await this.attachmentScans!.scanDue()).size), CHAT_SCAN_INTERVAL_MS);
+      const purge = setInterval(() => void this.safely('attachment_purge', () => this.attachmentScans!.purgeExpired()), CHAT_PURGE_INTERVAL_MS);
+      scan.unref();
+      purge.unref();
+      this.timers.push(scan, purge);
+    }
   }
 
   onModuleDestroy(): void {
