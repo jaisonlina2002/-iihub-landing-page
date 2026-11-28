@@ -15,7 +15,6 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { EventsModule } from '../../../libs/events/events.module';
 import { MetricsModule } from '../../../libs/metrics/metrics.module';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
-import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
 import { isNdaGated } from '../../feed-service/posts/post-visibility';
 import { POST_TYPE_CODES } from '../../feed-service/posts/post-types.constants';
@@ -107,8 +106,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
       providers: [
         SearchService,
         SearchPrivacyService,
-        { provide: SearchMetricsService, useValue: { recordFallback: jest.fn() } },
-        { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
+        { provide: SearchMetricsService, useValue: { measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
       ],
     })
       .overrideProvider(REDIS_CLIENT)

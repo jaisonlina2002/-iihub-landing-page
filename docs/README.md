@@ -12,9 +12,10 @@ Project documentation: architecture, legal and privacy, security, search, featur
 | `features/` | One document per product feature: rules, flows, data and status (posts, attachments, applications, organisation dashboard, messaging). |
 | `legal/` | Indian privacy law (DPDP Act 2023 and Rules 2025, IT Act, IT Rules) as it applies to I2HUB: duties, status and gaps. |
 | `runbooks/` | Step-by-step operations for the servers: deploying, rolling back, and what to do when something breaks. |
-| `search/` | The search plan: OpenSearch with PostgreSQL fallback, and the measurement that comes first. |
+| `search/` | PostgreSQL search behaviour, ops, and historical search decision docs. |
 | `security/` | Security notes and reviews. |
 | `engineering-baseline.md` | Engineering baseline — building for 100,000+ users |
 
 
 _Keep this file current when you add, move or remove files here._
+

@@ -1,10 +1,10 @@
-﻿# PostgreSQL Search Behaviour
+# PostgreSQL Search Behaviour
 
 | | |
 | --- | --- |
 | Status | Living reference for the current search behaviour on `development`. |
 | Scope | Dashboard/site search, people/org/post search, GraphQL search, and the PostgreSQL fallback/primary behaviour implemented in `backend/apps/search-service/search/search.service.ts`. |
-| Source of truth | PostgreSQL owns visibility and content. OpenSearch is the query accelerator when configured; PostgreSQL is the fallback and remains the authoritative recheck path. |
+| Source of truth | PostgreSQL owns visibility and content. PostgreSQL (pg_trgm/tsvector) is the search engine; privacy re-check runs in PostgreSQL before returning results. |
 
 ## 1. Capture Baseline / Counts
 
@@ -41,7 +41,6 @@ From the internal metrics endpoint (`METRICS_PORT`, not public):
 ```promql
 sum(rate(i2hub_search_requests_total[5m])) by (kind, outcome)
 histogram_quantile(0.95, sum by (le, kind) (rate(i2hub_search_duration_seconds_bucket[5m])))
-sum(rate(i2hub_search_fallback_total[5m])) by (kind)
 ```
 
 ### Historical baseline
@@ -60,9 +59,9 @@ The search API is served by `SearchService` (`backend/apps/search-service/search
 
 1. Validate and normalize query text (`likePattern`): trim, collapse whitespace, lowercase, min 2 chars, max 80 chars.
 2. Resolve viewer bucket (`signed-out`, `adult`, `minor-safe`) for cache partitioning.
-3. Read Redis cache key `search:cache:v1:<sha256(parts)>` (45s TTL). Cache is best-effort.
-4. If OpenSearch is enabled, try OpenSearch first. On `OpenSearchUnavailableError`, record `search.fallback` metric/log and run PostgreSQL fallback. Other errors are not silently converted to fallback.
-5. Recheck every returned hit in PostgreSQL through `SearchPrivacyService` before responding. OpenSearch is never trusted for visibility.
+3. Read Redis cache key search:cache:v1:<sha256(parts)> (45s TTL). Cache is best-effort.
+4. Query PostgreSQL (pg_trgm/tsvector) for the requested kind.
+5. Recheck every returned hit in PostgreSQL through SearchPrivacyService before responding.
 
 ### Suggest
 
@@ -106,15 +105,13 @@ The search API is served by `SearchService` (`backend/apps/search-service/search
 - **People filters are coarse contains filters**: `school`, `org`, and `city` are text contains matches, not canonical entity IDs.
 - **Minor/privacy rules reduce recall**: minors/unknown-age profiles are name-only and excluded from signed-out search; private profiles are card-only and never expose sensitive fields.
 - **Posts depend on FTS configuration and indexes**: `search_tsv`, trigram indexes, and post visibility rules affect recall/latency.
-- **OpenSearch/Postgres parity is behavioural, not byte-identical**: both paths return the same contract and pass privacy recheck, but ranking and candidate selection can differ slightly.
 - **No query-text logging**: metrics record kind/outcome/duration/fallback only; do not add query text to logs, metrics, or traces.
 
 ## 4. Rollout Recommendation
 
-- Keep PostgreSQL as the correctness and privacy authority. Any engine path must preserve the same API contract, cursor semantics, and `SearchPrivacyService` recheck.
-- Treat OpenSearch as optional acceleration, not the source of truth. Fallback to PostgreSQL must remain available until PostgreSQL-only performance is proven at target load.
-- Before removing OpenSearch: capture DLQ count, take/verify OpenSearch data backup, deploy, smoke test dashboard search, people/posts/orgs search, and GraphQL search (approved hash 200, unknown hash 400).
-- After removal: watch `i2hub_search_requests_total`, `i2hub_search_duration_seconds`, error/zero-result rates, and PostgreSQL CPU/IO. Keep backup until the rollback window closes.
+- Keep PostgreSQL as the correctness and privacy authority. The search API contract, cursor semantics, and SearchPrivacyService recheck are mandatory.
+- Watch i2hub_search_requests_total, i2hub_search_duration_seconds, error/zero-result rates, and PostgreSQL CPU/IO after deploy.
+- The search_index_dlq table is retained for now; dropping it is a separate migration after the rollback window.
 
 ## 5. Final Decision
 
@@ -128,3 +125,5 @@ The authoritative decision remains [`../../../reports/Search architecture final 
 - **OpenSearch decommissioning**: CONDITIONAL GO after acceptance criteria pass and rollback window is respected.
 
 This document describes current behaviour; it does not override the final decision report.
+
+

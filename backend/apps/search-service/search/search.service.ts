@@ -1,17 +1,22 @@
 import { createHash } from 'node:crypto';
 
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
-import { SearchMetricsService, type SearchMetricKind } from '../../../libs/metrics/search-metrics.service';
-import { OpenSearchClient, OpenSearchUnavailableError } from '../../../libs/search/opensearch.client';
 import { visiblePostSql, viewerScope } from '../../feed-service/posts/post-visibility';
-import { isMinor } from '../index/search-documents';
-import { searchAlias } from '../index/search-indices';
 import { SearchPrivacyService } from './search-privacy.service';
+
+function isMinor(dateOfBirth: Date | null | undefined): boolean {
+  if (!(dateOfBirth instanceof Date) || Number.isNaN(dateOfBirth.getTime())) return true;
+  const now = new Date();
+  let age = now.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const month = now.getUTCMonth() - dateOfBirth.getUTCMonth();
+  if (month < 0 || (month === 0 && now.getUTCDate() < dateOfBirth.getUTCDate())) age -= 1;
+  return age < 18;
+}
 
 export const SEARCH_MIN_CHARS = 2;
 /** Post titles/FTS are matched with pg_trgm/tsvector; minimum 3 characters. */
@@ -20,7 +25,6 @@ export const SEARCH_MAX_CHARS = 80;
 export const SEARCH_MAX_PAGE = 20;
 export const SUGGEST_PER_KIND = 3;
 export const SUGGEST_TOTAL = 8;
-const OS_SEARCH_TIMEOUT_MS = 300;
 const SEARCH_CACHE_TTL_SECONDS = 45;
 
 type ViewerBucket = 'signed-out' | 'adult' | 'minor-safe';
@@ -77,38 +81,21 @@ function decode(cursor: string | null | undefined, length: number): string[] | n
 const UUID = /^[0-9a-f-]{36}$/i;
 const invalid = () => new BadRequestException('Invalid cursor');
 
-type OsHit = { _source?: Record<string, unknown>; sort?: unknown[] };
-
-function source(hit: OsHit): Record<string, unknown> {
-  return hit._source ?? {};
-}
-
-function asString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-}
-
 /**
  * Search (Release 1): people, posts and organisations.
  *
- * OpenSearch is the primary path. PostgreSQL (pg_trgm) is the fallback when
- * OpenSearch is unavailable. Query rules: private profiles match name+username
- * only; minors/unknown age match name only, never appear in signed-out search,
- * and get no personalised ranking. Query text is never stored or logged.
+ * PostgreSQL is the search engine (pg_trgm + tsvector). Results are cached in
+ * Redis (best-effort) and re-checked for privacy before returning. Query rules:
+ * private profiles match name+username only; minors/unknown age match name only,
+ * never appear in signed-out search, and get no personalised ranking. Query text
+ * is never stored or logged.
  */
 @Injectable()
 export class SearchService {
-  private readonly logger = new Logger(SearchService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly os: OpenSearchClient,
     private readonly privacy: SearchPrivacyService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    private readonly metrics: SearchMetricsService,
   ) {}
 
   private async viewerBucket(viewerId: string | null): Promise<ViewerBucket> {
@@ -141,11 +128,6 @@ export class SearchService {
     }
   }
 
-  private recordFallback(kind: SearchMetricKind): void {
-    this.metrics.recordFallback(kind);
-    this.logger.warn(`search.fallback ${kind}`);
-  }
-
   async suggest(viewerId: string | null, q: string) {
     const p = likePattern(q);
     const bucket = await this.viewerBucket(viewerId);
@@ -154,18 +136,6 @@ export class SearchService {
     let result: { people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] };
     if (cached) {
       result = cached;
-    } else if (this.os.isEnabled()) {
-      try {
-        result = await this.suggestOpenSearch(viewerId, p);
-      } catch (error) {
-        if (error instanceof OpenSearchUnavailableError) {
-          this.recordFallback('suggest');
-          result = await this.suggestPostgres(viewerId, p);
-        } else {
-          throw error;
-        }
-      }
-      await this.cacheSet(key, result);
     } else {
       result = await this.suggestPostgres(viewerId, p);
       await this.cacheSet(key, result);
@@ -196,20 +166,6 @@ export class SearchService {
     let page: Page<Record<string, unknown>>;
     if (cached) {
       page = cached;
-    } else if (this.os.isEnabled()) {
-      try {
-        if (kind === 'people') page = await this.peopleOpenSearch(viewerId, p, filters, cursor, take);
-        else if (kind === 'orgs') page = await this.orgsOpenSearch(p, cursor, take);
-        else page = await this.postsOpenSearch(viewerId, p, cursor, take);
-      } catch (error) {
-        if (error instanceof OpenSearchUnavailableError) {
-          this.recordFallback(kind);
-          page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
-        } else {
-          throw error;
-        }
-      }
-      await this.cacheSet(key, page);
     } else {
       page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
       await this.cacheSet(key, page);
@@ -225,217 +181,6 @@ export class SearchService {
     if (kind === 'people') return this.peoplePostgres(viewerId, p, filters, cursor, take);
     if (kind === 'orgs') return this.orgsPostgres(p, cursor, take);
     return this.postsPostgres(viewerId, p, cursor, take);
-  }
-
-  private osIndex(kind: SearchKind): string {
-    const name = kind === 'people' ? 'people' : kind === 'posts' ? 'posts' : 'organisations';
-    return searchAlias(name, this.os.indexPrefix);
-  }
-
-  private decodeOsCursor(cursor: string | null | undefined, length: number): unknown[] | null {
-    if (!cursor) return null;
-    try {
-      const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString());
-      if (!Array.isArray(parsed) || parsed.length !== length) throw invalid();
-      return parsed as unknown[];
-    } catch {
-      throw invalid();
-    }
-  }
-
-  private encodeOsCursor(sort: unknown[] | undefined): string | null {
-    if (!Array.isArray(sort) || sort.length === 0) return null;
-    return Buffer.from(JSON.stringify(sort)).toString('base64url');
-  }
-
-  private async osSearch(index: string, body: Record<string, unknown>) {
-    const response = await this.os.search(index, body, OS_SEARCH_TIMEOUT_MS);
-    const hits = (((response.hits as Record<string, unknown>)?.hits ?? []) as OsHit[]);
-    return hits;
-  }
-
-  private minorFilter(viewerId: string | null): Array<Record<string, unknown>> {
-    return viewerId === null ? [{ term: { minor: false } }] : [];
-  }
-
-  private peopleQuery(p: Pattern): Record<string, unknown> {
-    const handle = p.text.replace(/^@+/, '') || p.text;
-    return {
-      bool: {
-        should: [
-          { term: { 'fullName.keyword': { value: p.text, boost: 8 } } },
-          { term: { usernameSearch: { value: handle, boost: 8 } } },
-          { match: { 'fullName.prefix': { query: p.text, boost: 4 } } },
-          { match: { 'usernameSearch.prefix': { query: handle, boost: 4 } } },
-          { match: { 'fullName.text': { query: p.text, boost: 2 } } },
-          { match: { 'usernameSearch.text': { query: handle, boost: 2 } } },
-          { match: { fullName: { query: p.text, boost: 1 } } },
-        ],
-        minimum_should_match: 1,
-      },
-    };
-  }
-
-  private peopleFilters(viewerId: string | null, filters: SearchFilters): Array<Record<string, unknown>> {
-    const out: Array<Record<string, unknown>> = [...this.minorFilter(viewerId)];
-    const part = (value?: string) => value?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS);
-    const school = part(filters.school);
-    const org = part(filters.org);
-    const city = part(filters.city);
-    if (school) out.push({ match: { schools: school } });
-    if (org) out.push({ match: { employers: org } });
-    if (city) out.push({ match: { location: city } });
-    return out;
-  }
-
-  private mapPerson(hit: OsHit): Record<string, unknown> {
-    const s = source(hit);
-    return {
-      id: asString(s.id),
-      fullName: asString(s.fullName),
-      username: asString(s.username),
-      avatarUrl: asString(s.avatarUrl),
-      location: asString(s.location),
-      personas: asStringArray(s.personas),
-      verified: s.verified === true,
-    };
-  }
-
-  private mapOrg(hit: OsHit): Record<string, unknown> {
-    const s = source(hit);
-    return {
-      id: asString(s.id),
-      kind: asString(s.kind),
-      name: asString(s.name),
-      slug: asString(s.slug),
-      logoUrl: asString(s.logoUrl),
-      city: asString(s.city),
-      verified: s.verified === true,
-    };
-  }
-
-  private mapPost(hit: OsHit): Record<string, unknown> {
-    const s = source(hit);
-    const body = asString(s.body);
-    return {
-      id: asString(s.id),
-      postType: asString(s.postType),
-      title: asString(s.title),
-      excerpt: body ? body.slice(0, 240) : null,
-      publishedAt: asString(s.publishedAt),
-      author: {
-        displayName: asString(s.authorName),
-        avatarUrl: asString(s.authorAvatarUrl),
-        username: asString(s.authorUsername),
-      },
-    };
-  }
-
-  private async suggestOpenSearch(viewerId: string | null, p: Pattern) {
-    const takePeople = 3;
-    const takeOrgs = 3;
-    const takePosts = 2;
-    const [people, orgs, posts] = await Promise.all([
-      this.peopleOpenSearch(viewerId, p, {}, undefined, takePeople),
-      this.orgsOpenSearch(p, undefined, takeOrgs),
-      p.text.length >= POST_SEARCH_MIN_CHARS ? this.postsOpenSearch(viewerId, p, undefined, takePosts) : Promise.resolve({ items: [], nextCursor: null }),
-    ]);
-    const items = {
-      people: people.items.slice(0, takePeople),
-      orgs: orgs.items.slice(0, takeOrgs),
-      posts: posts.items.slice(0, takePosts),
-    };
-    // Keep total around 8.
-    const total = items.people.length + items.orgs.length + items.posts.length;
-    if (total > SUGGEST_TOTAL) {
-      items.posts = items.posts.slice(0, Math.max(0, SUGGEST_TOTAL - items.people.length - items.orgs.length));
-    }
-    return items;
-  }
-
-  private async peopleOpenSearch(viewerId: string | null, p: Pattern, filters: SearchFilters, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
-    const searchAfter = this.decodeOsCursor(cursor, 3);
-    const body: Record<string, unknown> = {
-      size: take + 1,
-      track_total_hits: false,
-      query: {
-        bool: {
-          must: [this.peopleQuery(p)],
-          filter: this.peopleFilters(viewerId, filters),
-        },
-      },
-      sort: [{ _score: 'desc' }, { fullName: 'asc' }, { id: 'asc' }],
-      _source: ['id', 'fullName', 'username', 'avatarUrl', 'location', 'personas'],
-    };
-    if (searchAfter) body.search_after = searchAfter;
-    const hits = await this.osSearch(this.osIndex('people'), body);
-    const pageHits = hits.slice(0, take);
-    const last = pageHits[pageHits.length - 1];
-    return {
-      items: pageHits.map((h) => this.mapPerson(h)),
-      nextCursor: hits.length > take ? this.encodeOsCursor(last?.sort) : null,
-    };
-  }
-
-  private async orgsOpenSearch(p: Pattern, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
-    const searchAfter = this.decodeOsCursor(cursor, 3);
-    const body: Record<string, unknown> = {
-      size: take + 1,
-      track_total_hits: false,
-      query: {
-        bool: {
-          should: [
-            { term: { 'name.keyword': { value: p.text, boost: 8 } } },
-            { match: { 'name.prefix': { query: p.text, boost: 4 } } },
-            { match: { 'name.text': { query: p.text, boost: 2 } } },
-            { match: { name: { query: p.text, boost: 1 } } },
-          ],
-          minimum_should_match: 1,
-        },
-      },
-      sort: [{ _score: 'desc' }, { name: 'asc' }, { id: 'asc' }],
-      _source: ['id', 'kind', 'name', 'slug', 'logoUrl', 'city', 'verified'],
-    };
-    if (searchAfter) body.search_after = searchAfter;
-    const hits = await this.osSearch(this.osIndex('orgs'), body);
-    const pageHits = hits.slice(0, take);
-    const last = pageHits[pageHits.length - 1];
-    return {
-      items: pageHits.map((h) => this.mapOrg(h)),
-      nextCursor: hits.length > take ? this.encodeOsCursor(last?.sort) : null,
-    };
-  }
-
-  private async postsOpenSearch(viewerId: string | null, p: Pattern, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
-    if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
-    const searchAfter = this.decodeOsCursor(cursor, 2);
-    // Query rules for posts in OS path are mainly index-side eligibility; privacy re-check happens in next step.
-    void viewerId;
-    const body: Record<string, unknown> = {
-      size: take + 1,
-      track_total_hits: false,
-      query: {
-        bool: {
-          should: [
-            { match: { 'title.prefix': { query: p.text, boost: 4 } } },
-            { match: { title: { query: p.text, boost: 3 } } },
-            { match: { body: { query: p.text, boost: 1 } } },
-            { match: { authorName: { query: p.text, boost: 1 } } },
-          ],
-          minimum_should_match: 1,
-        },
-      },
-      sort: [{ _score: 'desc' }, { publishedAt: 'desc' }, { id: 'asc' }],
-      _source: ['id', 'postType', 'title', 'body', 'publishedAt', 'authorName', 'authorAvatarUrl', 'authorUsername'],
-    };
-    if (searchAfter) body.search_after = searchAfter;
-    const hits = await this.osSearch(this.osIndex('posts'), body);
-    const pageHits = hits.slice(0, take);
-    const last = pageHits[pageHits.length - 1];
-    return {
-      items: pageHits.map((h) => this.mapPost(h)),
-      nextCursor: hits.length > take ? this.encodeOsCursor(last?.sort) : null,
-    };
   }
 
   private async suggestPostgres(viewerId: string | null, p: Pattern) {

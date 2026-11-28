@@ -15,7 +15,6 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { RelationshipsService } from '../../relationship-service/relationships/relationships.service';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
-import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { SearchPrivacyService } from '../../search-service/search/search-privacy.service';
 import { PeopleService } from './people.service';
 import { SearchService } from '../../search-service/search/search.service';
@@ -64,8 +63,7 @@ describeDb('People profile and search (real database)', () => {
         RelationshipsService,
         AuditService,
         { provide: REDIS_CLIENT, useValue: redis },
-        { provide: SearchMetricsService, useValue: { recordFallback: jest.fn(), measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
-        { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
+        { provide: SearchMetricsService, useValue: { measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
         {
           provide: SearchPrivacyService,
           useValue: {

@@ -70,26 +70,6 @@ export class SearchMetricsService {
     registers: [this.registry],
   });
 
-  private readonly indexEvents = new Counter({
-    name: 'i2hub_search_index_events_total',
-    help: 'Search indexer work by outcome.',
-    labelNames: ['outcome'] as const,
-    registers: [this.registry],
-  });
-
-  private readonly indexLag = new Gauge({
-    name: 'i2hub_search_index_lag_seconds',
-    help: 'Age of the newest event in the last indexed batch.',
-    registers: [this.registry],
-  });
-
-  private readonly fallbacks = new Counter({
-    name: 'i2hub_search_fallback_total',
-    help: 'Search requests that fell back from OpenSearch to PostgreSQL.',
-    labelNames: ['kind'] as const,
-    registers: [this.registry],
-  });
-
   private readonly dlqEvents = new Counter({
     name: 'i2hub_search_dlq_events_total',
     help: 'Search indexer DLQ events by outcome.',
@@ -103,23 +83,11 @@ export class SearchMetricsService {
     registers: [this.registry],
   });
 
-  private readonly reconciliation = new Counter({
-    name: 'i2hub_search_reconciliation_total',
-    help: 'Search reconciliation actions by outcome.',
-    labelNames: ['outcome'] as const,
-    registers: [this.registry],
-  });
-
   /** Records one finished request. Duration is in seconds. */
   observe(kind: SearchMetricKind, outcome: SearchOutcome, seconds: number): void {
     const labels = { kind, outcome };
     this.requests.inc(labels);
     this.duration.observe(labels, seconds);
-  }
-
-  /** Records one fallback from OpenSearch to PostgreSQL. */
-  recordFallback(kind: SearchMetricKind): void {
-    this.fallbacks.inc({ kind });
   }
 
   recordDlq(outcome: 'queued' | 'replayed' | 'failed', count = 1): void {
@@ -130,24 +98,6 @@ export class SearchMetricsService {
   setDlqPending(count: number): void {
     if (!Number.isFinite(count) || count < 0) return;
     this.dlqPending.set(count);
-  }
-
-  recordReconciliation(outcome: 'reindexed' | 'deleted' | 'checked' | 'failed', count = 1): void {
-    if (!Number.isInteger(count) || count < 1) return;
-    this.reconciliation.inc({ outcome }, count);
-  }
-
-  /**
-   * Records indexer work. `count` is how many documents or events the outcome
-   * covers, so one batch is one increment. Lag is the newest event age in the
-   * batch; no entity id or event payload is ever a label or a value.
-   */
-  recordIndex(outcome: SearchIndexOutcome, count = 1, lagSeconds?: number): void {
-    if (!Number.isInteger(count) || count < 1) return;
-    this.indexEvents.inc({ outcome }, count);
-    if (lagSeconds !== undefined && Number.isFinite(lagSeconds)) {
-      this.indexLag.set(Math.max(0, lagSeconds));
-    }
   }
 
   /**
