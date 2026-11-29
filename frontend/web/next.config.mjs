@@ -44,6 +44,10 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
+// frontend/: holds this app and frontend/shared. `next dev` uses Turbopack,
+// which only compiles files under its root, so the root must include shared/.
+const frontendDir = path.join(appDir, '..');
+const isDev = process.env.NODE_ENV === 'development';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -67,7 +71,12 @@ const nextConfig = {
   // root (it has its own package-lock.json), nesting server.js under
   // .next/standalone/frontend/. Pin it to this app so the standalone layout is
   // the same locally and in the Docker build (whose context is frontend).
-  outputFileTracingRoot: appDir,
+  // In dev it matches the Turbopack root instead (Next wants the two equal);
+  // dev never writes the standalone output, so the build layout is unchanged.
+  outputFileTracingRoot: isDev ? frontendDir : appDir,
+
+  // Dev only: production builds still use webpack (`next build`).
+  ...(isDev ? { turbopack: { root: frontendDir } } : {}),
 
   // frontend/shared (code for web and mobile) lives outside this folder and is
   // imported as @shared/*: let Next compile it like the app's own files.
