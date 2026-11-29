@@ -24,6 +24,8 @@ export function fieldsForAutofill(typeId: string): AutofillField[] {
         options: field.options.map((o) => ({ value: o.value, label: o.label })),
       };
     }
-    return { key: field.key, label: field.label, kind: field.kind, acceptsEmail: field.acceptsEmail === true };
+    // A date-time is filled as its date (the time stays for the author); a map location as a link.
+    const kind = field.kind === "datetime" ? "date" : field.kind === "map" ? "url" : field.kind;
+    return { key: field.key, label: field.label, kind, acceptsEmail: field.acceptsEmail === true };
   });
 }

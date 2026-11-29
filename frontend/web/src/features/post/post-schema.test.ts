@@ -80,7 +80,9 @@ describe('Startup idea: Looking for takes several picks', () => {
 
 describe('Every filled field reaches the published post', () => {
   const sample = (field: FieldDef): string => {
-    if (field.kind === 'date') return '2026-12-31';
+    if (field.kind === 'date' || field.kind === 'datetime') return '2026-12-31';
+    if (field.kind === 'map') return 'https://maps.example.com/?q=IIT+Madras';
+    if (field.kind === 'availability') return 'Mon–Fri, 10:00–17:00';
     if (field.kind === 'url') return field.acceptsEmail ? 'hr@example.com' : 'https://example.com/resource';
     if (field.kind === 'number') return '5';
     if (field.options?.length) {
@@ -154,7 +156,7 @@ describe('Event: a venture & innovation event', () => {
   it('asks for the full field set and requires only publish-critical fields', () => {
     const keys = schemaFor('event').fields.map((f) => f.key);
     expect(keys).toEqual([
-      'organiser', 'eventType', 'startDate', 'endDate', 'mode', 'venue',
+      'organiser', 'eventType', 'startDate', 'endDate', 'mode', 'venue', 'mapLink',
       'agenda', 'speakers', 'entryFee', 'seats', 'registerBy', 'registerLink',
     ]);
 
@@ -185,6 +187,29 @@ describe('Event: a venture & innovation event', () => {
     expect(view.stats.map((s) => s.key)).toEqual(['eventType', 'startDate', 'venue']);
     expect(view.cta).toEqual({ label: 'Register', href: 'https://example.test/register' });
     expect(view.deadline).toMatchObject({ label: 'Register by' });
+  });
+
+  it('takes a start date with an optional time, and an end that is not before the start', () => {
+    const base = { organiser: 'IIT Madras', eventType: 'Demo Day', mode: 'Hybrid', agenda: 'Demos', registerLink: 'https://example.test/r' };
+    expect(detailErrors('event', { ...base, startDate: '2027-01-10T10:30' })).toEqual({});
+    expect(detailErrors('event', { ...base, startDate: 'next friday' }).startDate).toMatch(/date/);
+    // Same day, no end time: fine. An earlier day, or an earlier time that day: not.
+    expect(detailErrors('event', { ...base, startDate: '2027-01-10T10:30', endDate: '2027-01-10' })).toEqual({});
+    expect(detailErrors('event', { ...base, startDate: '2027-01-10', endDate: '2027-01-09' }).endDate).toBe('Ends must be after Starts.');
+    expect(detailErrors('event', { ...base, startDate: '2027-01-10T10:30', endDate: '2027-01-10T09:00' }).endDate).toBe('Ends must be after Starts.');
+  });
+
+  it('shows a start time on the card, and the map location as a link', () => {
+    const view = cardView('event', {
+      eventType: 'Demo Day',
+      startDate: '2027-01-10T14:30',
+      venue: 'Chennai',
+      mapLink: 'https://maps.example.com/?q=IIT+Madras',
+    });
+    expect(view.stats.find((s) => s.key === 'startDate')?.value).toBe('10 Jan 2027, 2:30 PM');
+    const map = [...view.stats, ...view.facts].find((f) => f.key === 'mapLink');
+    expect(map).toMatchObject({ value: 'Open in Maps', href: 'https://maps.example.com/?q=IIT+Madras' });
+    expect(detailErrors('event', { mapLink: 'my place' }).mapLink).toMatch(/map link/);
   });
 
   it('renders the entry fee as money and the seats as a plain number', () => {

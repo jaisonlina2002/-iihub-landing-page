@@ -55,7 +55,7 @@ jest.mock('@/features/post/api/post-attachments', () => ({
 
 // The person fields (Team members, Faculty mentor) only ever suggest real
 // platform accounts from `GET /api/account/suggest`; this is that directory.
-jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn() }));
+jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn(), searchAccounts: jest.fn() }));
 
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/features/wallet/credits').fetchCreditState as jest.Mock;
@@ -1284,7 +1284,8 @@ describe('Per-type fields, as the reference shows them', () => {
 
     // The live post fills the form exactly like a draft, new field included.
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Live title');
-    expect(screen.getByLabelText('Team members')).toHaveValue('Rohan Sharma (Mechatronics)');
+    // Editing keeps the team: the saved member shows in the added list.
+    expect(screen.getByRole('list', { name: 'Team members: added' })).toHaveTextContent('Rohan Sharma');
     expect(screen.getByText('Editing published post. Changes go live when you save.')).toBeInTheDocument();
     goToDetails();
     expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');

@@ -19,6 +19,9 @@ import {
 import { postTypeLabel } from "@/features/post/types";
 import { initialsOf } from "@/shared/utils/text";
 
+import { AvailabilityPicker, DateTimePicker, MapPicker } from "./PickerFields";
+import TeamMembersField from "./TeamMembersField";
+
 /**
  * The part of the create form that belongs to the chosen post type: a plain
  * heading and one line about the type, then that type's own fields. Nothing
@@ -177,6 +180,21 @@ function FieldControl({
               </option>
             ))}
       </select>
+    );
+  }
+
+  if (field.kind === "datetime" || field.kind === "availability" || field.kind === "map") {
+    const Picker = field.kind === "datetime" ? DateTimePicker : field.kind === "availability" ? AvailabilityPicker : MapPicker;
+    return (
+      <Picker
+        id={id}
+        label={field.label}
+        value={value}
+        invalid={Boolean(error)}
+        required={field.required}
+        describedBy={described}
+        onChange={onChange}
+      />
     );
   }
 
@@ -696,12 +714,18 @@ export default function TypeFields({
 
       {fields.length > 0 ? (
         <div className={`grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 ${titleSlot ? "" : "border-t border-[#E2E8F0] pt-4"} sm:grid-cols-2 [&>*]:min-w-0`}>
-          {fields.map((field) => {
+          {fields.map((field, index) => {
             const id = `post-${typeId}-${field.key}`;
             const error = errors[field.key];
             const wide = field.wide || field.kind === "textarea" || field.kind === "choice";
             return (
-              <div key={field.key} className={wide ? "sm:col-span-2" : undefined}>
+              <div key={field.key} className={wide || field.section ? "contents" : undefined}>
+                {field.section ? (
+                  <h4 className={`text-xs font-bold uppercase tracking-wider text-muted sm:col-span-2 ${index > 0 ? "border-t border-[#E2E8F0] pt-3" : ""}`}>
+                    {field.section}
+                  </h4>
+                ) : null}
+                <div className={wide ? "sm:col-span-2" : undefined}>
                 <div className="flex min-h-[20px] items-baseline justify-between gap-2">
                   <label id={`${id}-label`} htmlFor={field.kind === "choice" ? undefined : id} className={labelCls}>
                     {field.label}
@@ -714,7 +738,9 @@ export default function TypeFields({
                     <span className="text-[11px] font-medium text-muted">Optional</span>
                   )}
                 </div>
-                {field.kind === "text" &&
+                {field.key === "teamMembers" ? (
+                  <TeamMembersField field={field} id={id} value={values[field.key] ?? ""} error={error} onChange={(value) => onChange(field.key, value)} />
+                ) : field.kind === "text" &&
                 (TEAM_MEMBER_KEY_SET.has(field.key) || SINGLE_PERSON_KEY_SET.has(field.key)) ? (
                   <PersonField
                     mode={TEAM_MEMBER_KEY_SET.has(field.key) ? "list" : "single"}
@@ -736,6 +762,7 @@ export default function TypeFields({
                     {field.hint}
                   </p>
                 ) : null}
+                </div>
               </div>
             );
           })}

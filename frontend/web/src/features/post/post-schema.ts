@@ -12,7 +12,12 @@ import type { PostDomainId } from '@shared/types/posts';
  * are stored in the post's `details`, keyed by the field keys below.
  */
 
-export type FieldKind = 'text' | 'textarea' | 'select' | 'choice' | 'date' | 'number' | 'url';
+/**
+ * `datetime`      a date picker plus an optional time picker: "2027-01-10" or "2027-01-10T10:00".
+ * `availability`  day buttons plus opening and closing times, saved as text: "Mon–Fri, 10:00–17:00".
+ * `map`           a map location: a pinned point or a pasted map link, saved as the link.
+ */
+export type FieldKind = 'text' | 'textarea' | 'select' | 'choice' | 'date' | 'datetime' | 'availability' | 'map' | 'number' | 'url';
 
 export interface ChoiceOption {
   value: string;
@@ -47,6 +52,8 @@ export interface FieldDef {
   multiple?: boolean;
   /** `url` only: an email address is accepted too (shown as a mail link). */
   acceptsEmail?: boolean;
+  /** A short heading shown above this field, starting a group of fields. */
+  section?: string;
 }
 
 /**
@@ -451,18 +458,19 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Venture & innovation event',
     blurb: 'A demo day, summit or meetup.',
     fields: [
-      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
-      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'], wide: true },
-      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
-      { key: 'endDate', label: 'Ends', kind: 'date' },
+      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, placeholder: 'Verified host', section: 'Event' },
+      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'] },
+      { key: 'startDate', label: 'Starts', kind: 'datetime', required: true, section: 'When and where' },
+      { key: 'endDate', label: 'Ends', kind: 'datetime' },
       { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
       { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
-      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do' },
+      { key: 'mapLink', label: 'Map location', kind: 'map', wide: true },
+      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do', section: 'Programme' },
       { key: 'speakers', label: 'Speakers / guests', kind: 'text', wide: true, placeholder: 'e.g., founders, investors, domain experts' },
-      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event' },
+      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event', section: 'Registration' },
       { key: 'seats', label: 'Seats', kind: 'number', min: 1, placeholder: 'e.g., 200' },
       { key: 'registerBy', label: 'Register by', kind: 'date' },
-      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, wide: true, placeholder: 'Link to the registration page' },
+      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, placeholder: 'Link to the registration page' },
     ],
     card: {
       layout: 'strip',
@@ -601,10 +609,11 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'A hosted build sprint.',
     fields: [
       { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
-      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
-      { key: 'endDate', label: 'Ends', kind: 'date', required: true },
+      { key: 'startDate', label: 'Starts', kind: 'datetime', required: true },
+      { key: 'endDate', label: 'Ends', kind: 'datetime', required: true },
       { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
       { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
+      { key: 'mapLink', label: 'Map location', kind: 'map', wide: true },
       { key: 'tracks', label: 'Tracks', kind: 'text', required: true, wide: true, placeholder: 'e.g., Hardware, defence, healthtech' },
       { key: 'teamSize', label: 'Team size', kind: 'text', placeholder: 'e.g., 2–4 members' },
       { key: 'prize', label: 'Prize pool', kind: 'text', prefix: '₹', placeholder: 'e.g., 5,00,000' },
@@ -677,13 +686,13 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Shared lab slot',
     blurb: 'Shared lab equipment.',
     fields: [
-      { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility' },
-      { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
-      { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'] },
-      { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
+      { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility', section: 'Facility' },
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Block C, Room 12' },
-      { key: 'availability', label: 'Availability', kind: 'text', placeholder: 'e.g., Mon–Fri, 10:00–17:00' },
-      { key: 'gpsLink', label: 'GPS link', kind: 'url', wide: true, placeholder: 'Paste Google Maps link' },
+      { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
+      { key: 'gpsLink', label: 'Map location', kind: 'map', wide: true },
+      { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'], section: 'Booking' },
+      { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
+      { key: 'availability', label: 'Availability', kind: 'availability', wide: true },
       { key: 'bookLink', label: 'Booking link', kind: 'url', wide: true, placeholder: 'Where to book a slot' },
     ],
     card: {
@@ -775,6 +784,10 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
       else if (field.min !== undefined && n < field.min) {
         errors[field.key] = `${field.label} must be at least ${field.min.toLocaleString('en-IN')}.`;
       }
+    } else if (field.kind === 'datetime' && !DATETIME.test(raw)) {
+      errors[field.key] = `${field.label} must be a date.`;
+    } else if (field.kind === 'map' && !/^https?:\/\/\S+\.\S+/i.test(raw)) {
+      errors[field.key] = `${field.label} must be a map link starting with https://.`;
     } else if (field.kind === 'url' && !/^https?:\/\/\S+\.\S+/i.test(raw)) {
       if (!(field.acceptsEmail && isEmail(raw))) {
         errors[field.key] = field.acceptsEmail
@@ -783,8 +796,18 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
       }
     }
   }
+  // An event cannot end before it starts (same day is fine: times are optional).
+  const starts = (values.startDate ?? '').trim();
+  const ends = (values.endDate ?? '').trim();
+  const endsEarlier = ends.slice(0, 10) < starts.slice(0, 10) || (ends.length > 10 && starts.length > 10 && ends < starts);
+  if (starts && ends && !errors.startDate && !errors.endDate && endsEarlier) {
+    if (schemaFor(typeId).fields.some((f) => f.key === 'endDate')) errors.endDate = 'Ends must be after Starts.';
+  }
   return errors;
 }
+
+/** A date, with an optional time: "2027-01-10" or "2027-01-10T10:00". */
+const DATETIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
 /** The non-empty values of a type's fields, ready for the post's `details`. */
 export function detailsFromValues(typeId: string, values: Readonly<Record<string, string>>): Record<string, string> {
@@ -810,11 +833,22 @@ export function formatDate(raw: string): string {
   return month ? `${Number(match[3])} ${month} ${match[1]}` : raw;
 }
 
+/** "2027-01-10T14:30" as "10 Jan 2027, 2:30 PM"; a date alone as formatDate. */
+export function formatDateTime(raw: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(raw);
+  if (!match) return formatDate(raw);
+  const hours = Number(match[2]);
+  const time = `${hours % 12 || 12}:${match[3]} ${hours < 12 ? 'AM' : 'PM'}`;
+  return `${formatDate(match[1])}, ${time}`;
+}
+
 /** One value as the card shows it: dates formatted, money with its sign, links by host. */
 export function displayValue(field: FieldDef, raw: string): string {
   const value = raw.trim();
   if (!value) return '';
   if (field.kind === 'date') return formatDate(value);
+  if (field.kind === 'datetime') return formatDateTime(value);
+  if (field.kind === 'map') return /^https?:\/\//i.test(value) ? 'Open in Maps' : '';
   if (field.kind === 'number' && field.prefix) {
     const n = Number(value);
     return Number.isFinite(n) ? `${field.prefix}${n.toLocaleString('en-IN')}` : value;
@@ -849,6 +883,8 @@ export interface CardFact {
   key: string;
   label: string;
   value: string;
+  /** A map location: the card shows the value as a link to it. */
+  href?: string;
 }
 
 export interface CardView {
@@ -882,6 +918,10 @@ export const SINGLE_PERSON_KEYS = ['mentor', 'guide'] as const;
 export interface TeamMember {
   name: string;
   role: string;
+  /** A platform member's handle: their name links to /profile/<username>. */
+  username?: string;
+  /** Someone not on I2HUB may carry their institution or organisation. */
+  organisation?: string;
 }
 
 /**
@@ -890,6 +930,23 @@ export interface TeamMember {
  * to the role; a name saved without a role is shown as a team member.
  */
 export function splitTeamMembers(raw: string): TeamMember[] {
+  // The current format is a JSON list (the server's public copy: no emails).
+  if (raw.trim().startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      return list.flatMap((item): TeamMember[] => {
+        if (!item || typeof item !== 'object') return [];
+        const entry = item as Record<string, unknown>;
+        const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+        if (!name) return [];
+        const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+        return [{ name, role: str(entry.role) ?? 'Team member', username: str(entry.username), organisation: str(entry.organisation) }];
+      });
+    } catch {
+      return [];
+    }
+  }
   return raw
     .split(/,(?![^()]*\))/)
     .map((part) => part.trim())
@@ -930,7 +987,8 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
     const raw = text(key);
     if (!def || !raw) return null;
     const value = displayValue(def, raw);
-    return value ? { key, label: def.label, value } : null;
+    if (!value) return null;
+    return def.kind === 'map' ? { key, label: def.label, value, href: raw } : { key, label: def.label, value };
   };
   const list = (keys: readonly string[] | undefined): CardFact[] =>
     (keys ?? []).map(fact).filter((f): f is CardFact => f !== null);
