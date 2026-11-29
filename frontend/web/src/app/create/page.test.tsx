@@ -174,13 +174,15 @@ async function fillUgStemRequired() {
   fireEvent.change(screen.getByLabelText('College / institution'), { target: { value: 'IIT Patna' } });
   fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
   fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
-  fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Prototype' } });
+  fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'IN_PROGRESS' } });
+  fireEvent.change(screen.getByLabelText('Project stage'), { target: { value: 'Prototype' } });
   // Pick-to-add: the mentor name enters the form only once the live directory
   // has confirmed it. Settle it on slide 2 before moving to the IP fields.
   await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
   fireEvent.blur(screen.getByLabelText('Faculty mentor'));
   goToDetails();
-  fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+  fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'OPEN_SOURCE' } });
+  fireEvent.change(screen.getByLabelText('Content access'), { target: { value: 'PUBLIC' } });
 }
 
 /** Pick the first catalog tile, then fill the fields several cases share. */
@@ -532,7 +534,6 @@ describe('Create post', () => {
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A long enough description here.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
@@ -569,11 +570,11 @@ describe('Create post', () => {
     const input = screen.getByLabelText('Tags');
     expect(input).toHaveAttribute('placeholder', 'robotics, iot, agriculture');
 
-    // Milestone-2's box sits below the attachments box, in the agreed order.
+    // Attachments & Media sits below the main fields and Tags box.
     const attachments = screen.getByRole('heading', { name: 'Attachments' });
     expect(
-      input.compareDocumentPosition(attachments) & Node.DOCUMENT_POSITION_PRECEDING,
-    ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      input.compareDocumentPosition(attachments) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     fireEvent.change(input, { target: { value: 'Robotics, IoT, robotics' } });
     fireEvent.change(screen.getByLabelText('Description'), {
@@ -645,7 +646,9 @@ describe('PST-05 drafts and publish (the real routes)', () => {
         domain: 'Agriculture',
         mentor: 'Dr. Rao (IISc)',
         projectStage: 'Prototype',
-        ip: 'Open source',
+        lifecycleStatus: 'IN_PROGRESS',
+        ipProtection: 'OPEN_SOURCE',
+        accessPolicy: 'PUBLIC',
         tags: '',
       },
     });
@@ -726,13 +729,22 @@ describe('Per-type fields, as the reference shows them', () => {
       within(screen.getByLabelText('Project status'))
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Select…', 'Concept', 'Prototype', 'Lab validated', 'Field tested']);
-    goToDetails();
+    ).toEqual(['Select…', 'In progress', 'On hold', 'Completed', 'Cancelled']);
     expect(
-      within(screen.getByRole('radiogroup', { name: /IP protection status/ }))
-        .getAllByRole('radio')
-        .map((r) => (r as HTMLInputElement).value),
-    ).toEqual(['Open source', 'Patent pending', 'Patented']);
+      within(screen.getByLabelText('Project stage'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'Idea', 'Development', 'Prototype', 'Testing', 'Completed']);
+    expect(
+      within(screen.getByLabelText('IP protection'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'None', 'Copyright', 'Trade secret', 'Patent pending', 'Patented', 'Open source']);
+    expect(
+      within(screen.getByLabelText('Content access'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'Public', 'NDA required']);
     // The repository link lives only in the shared Code & Document Hub.
     expect(screen.queryByLabelText('Repository / schematics link')).toBeNull();
     expect(screen.getByLabelText('GitHub repository')).toHaveAttribute('type', 'url');
@@ -744,7 +756,7 @@ describe('Per-type fields, as the reference shows them', () => {
     await pickType('UG STEM Project');
     expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENTED' } });
     const record = await screen.findByRole('region', { name: 'Patent record' });
     for (const label of [
       'Application number', 'Patent date of grant', 'Title of invention',
@@ -761,7 +773,7 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
     const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
-    expect(saved.details['ip']).toBe('Patented');
+    expect(saved.details['ipProtection']).toBe('PATENTED');
     expect(saved.details['patentApplicationNumber']).toBe('1432/MUMNP/2010');
     expect(saved.details['patentNumber']).toBe('272455');
     expect(saved.details['patentTitle']).toBe('A method for epidermal desensitization');
@@ -771,7 +783,7 @@ describe('Per-type fields, as the reference shows them', () => {
   it('requires the patent record fields before saving a Patented post', async () => {
     render(<CreatePostPage />);
     await pickType('UG STEM Project');
-    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENTED' } });
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A patent description long enough.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('patent details');
@@ -791,7 +803,7 @@ describe('Per-type fields, as the reference shows them', () => {
     await pickType('UG STEM Project');
     expect(screen.queryByRole('region', { name: 'Patent readiness check' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
     const check = await screen.findByRole('region', { name: 'Patent readiness check' });
     for (const label of [
       'Nature of the invention',
@@ -814,7 +826,7 @@ describe('Per-type fields, as the reference shows them', () => {
   it('will not publish a Ready-for-patent post until all ten points are answered', async () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/readiness check/i);
@@ -825,12 +837,12 @@ describe('Per-type fields, as the reference shows them', () => {
   it('advises Open source when almost nothing in the disclosure can be answered', async () => {
     render(<CreatePostPage />);
     await pickType('UG STEM Project');
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
     answerReadiness('Not yet');
 
     expect(screen.getByText(/Low patentability as described/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Open source' }));
-    expect(screen.getByRole('radio', { name: /Open source/ })).toBeChecked();
+    expect(screen.getByLabelText('IP protection')).toHaveValue('OPEN_SOURCE');
     expect(screen.queryByRole('region', { name: 'Patent readiness check' })).toBeNull();
   });
 
@@ -841,7 +853,8 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
+    fireEvent.change(screen.getByLabelText('Content access'), { target: { value: 'NDA_REQUIRED' } });
     answerReadiness('Yes');
     expect(screen.getByText(/Strong candidate/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to Open source' })).toBeNull();
@@ -862,16 +875,17 @@ describe('Per-type fields, as the reference shows them', () => {
     await pickType('UG STEM Project');
     expect(screen.queryByRole('region', { name: 'Terms and conditions' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
     const terms = await screen.findByRole('region', { name: 'Terms and conditions' });
     const box = within(terms).getByRole('checkbox', { name: /owner or authorized representative of the invention\/patent/ });
     expect(box).not.toBeChecked();
     expect(terms).toHaveTextContent(/may affect my ability to obtain patent protection/);
     expect(terms).toHaveTextContent(/not affiliated with, endorsed by, or operated by the Intellectual Property Office of India/);
 
-    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENTED' } });
     expect(screen.getByRole('region', { name: 'Terms and conditions' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'OPEN_SOURCE' } });
+  fireEvent.change(screen.getByLabelText('Content access'), { target: { value: 'PUBLIC' } });
     expect(screen.queryByRole('region', { name: 'Terms and conditions' })).toBeNull();
   });
 
@@ -882,7 +896,8 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
+    fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'PATENT_PENDING' } });
+    fireEvent.change(screen.getByLabelText('Content access'), { target: { value: 'NDA_REQUIRED' } });
     answerReadiness('Yes');
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -924,10 +939,10 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Startup concept details' })).toBeInTheDocument();
     expect(
-      within(screen.getByLabelText('Stage'))
+      within(screen.getByLabelText('Project stage'))
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Select…', 'Idea', 'Canvas', 'Proof-of-concept wireframe']);
+    ).toEqual(['Select…', 'Idea', 'Validation', 'Planning', 'Prototype']);
     goToDetails();
     expect(screen.getByLabelText('Looking for').tagName).toBe('SELECT');
     expect(screen.getByLabelText('Problem statement').tagName).toBe('TEXTAREA');
@@ -1197,11 +1212,7 @@ describe('Per-type fields, as the reference shows them', () => {
       },
     });
     render(<CreatePostPage />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Next/ })).toBeInTheDocument());
-    goToDetails();
-
-    // The check reopens because the draft's IP status says Patent pending,
-    // and each stored answer returns to the radio group that reads it.
+    // In the 2-step flow, resuming a draft opens directly on step 2 with all details visible.
     const check = await screen.findByRole('region', { name: 'Patent readiness check' });
     const point = (n: number) =>
       within(check).getByRole('radiogroup', { name: new RegExp(`^${n}\\.`) });
@@ -1262,7 +1273,9 @@ describe('Per-type fields, as the reference shows them', () => {
         domain: 'Agriculture & drone systems',
         mentor: 'Dr. K. Venkataraman (IISc)',
         projectStage: 'Prototype',
-        ip: 'Open source',
+        lifecycleStatus: 'IN_PROGRESS',
+        ipProtection: 'OPEN_SOURCE',
+        accessPolicy: 'PUBLIC',
         teamMembers: 'Rohan Sharma (Mechatronics)',
         tags: 'robotics',
       },

@@ -235,15 +235,15 @@ const PROJECT_STAGES: Readonly<Record<string, readonly string[]>> = {
   problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
 };
 
-/** Status and stage: the end of step 2 of the composer. */
+/** Status and stage: both dropdowns so they align side-by-side in the form grid. */
 const PROJECT_STATUS_FIELDS = (typeId: string): readonly FieldDef[] => [
-  { key: 'lifecycleStatus', label: 'Project status', kind: 'choice', required: true, wide: true, options: PROJECT_LIFECYCLE_OPTIONS },
+  { key: 'lifecycleStatus', label: 'Project status', kind: 'select', required: true, options: PROJECT_LIFECYCLE_OPTIONS },
   { key: 'projectStage', label: 'Project stage', kind: 'select', required: true, options: [...(PROJECT_STAGES[typeId] ?? [])] },
 ];
-/** IP and access: the start of step 3 (the composer splits the steps at `ipProtection`). */
+/** IP and access: both dropdowns so they align side-by-side below status and stage. */
 const PROJECT_IP_FIELDS: readonly FieldDef[] = [
-  { key: 'ipProtection', label: 'IP protection', kind: 'choice', required: true, wide: true, options: PROJECT_IP_OPTIONS },
-  { key: 'accessPolicy', label: 'Content access', kind: 'choice', required: true, wide: true, options: PROJECT_ACCESS_OPTIONS },
+  { key: 'ipProtection', label: 'IP protection', kind: 'select', required: true, options: PROJECT_IP_OPTIONS },
+  { key: 'accessPolicy', label: 'Content access', kind: 'select', required: true, options: PROJECT_ACCESS_OPTIONS },
 ];
 
 export const PROJECT_TYPE_IDS: ReadonlySet<string> = new Set(Object.keys(PROJECT_STAGES));
@@ -396,7 +396,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Bengaluru' },
     ],
     card: {
-      layout: 'stepper', sub: 'location', badge: 'projectStage', stats: ['lookingFor', 'market', 'location'] },
+      layout: 'stepper', sub: 'location', badge: 'projectStage', stats: ['lookingFor', 'market', 'location']
+    },
   },
   startup_venture: {
     titleLabel: 'Venture Name',
@@ -826,8 +827,8 @@ export function displayValue(field: FieldDef, raw: string): string {
     }
     return shown.startsWith(field.prefix) ? shown : `${field.prefix}${shown}`;
   }
-  // A choice stores a code ("PATENT_PENDING"); readers see its label ("Patent pending").
-  if (field.kind === 'choice' && field.options) {
+  // A choice (or select with ChoiceOption[]) stores a code ("PATENT_PENDING", "ON_HOLD"); readers see its label.
+  if ((field.kind === 'choice' || field.kind === 'select') && field.options) {
     const option = (field.options as readonly (string | ChoiceOption)[]).find(
       (o): o is ChoiceOption => typeof o === 'object' && o.value === value,
     );

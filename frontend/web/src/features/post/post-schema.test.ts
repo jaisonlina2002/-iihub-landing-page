@@ -122,7 +122,7 @@ describe('Every filled field reaches the published post', () => {
     for (const t of ['pg_project', 'thesis', 'research_paper', 'startup_idea', 'startup_venture', 'problem_statement']) {
       for (const key of ['ipProtection', 'accessPolicy']) {
         const f = schemaFor(t).fields.find((x) => x.key === key);
-        expect(f).toEqual(expect.objectContaining({ kind: 'choice', required: true }));
+        expect(f).toEqual(expect.objectContaining({ kind: 'select', required: true }));
         expect(f?.options).toEqual(ug.find((x) => x.key === key)?.options);
       }
     }
