@@ -126,7 +126,7 @@ describe('PostDetailPanel: the NDA gate (objective #5)', () => {
       ndaState: undefined,
       body: 'The research description.',
       details: {
-        ip: 'Patented',
+        ipProtection: 'PATENTED',
         patentApplicationNumber: '1432/MUMNP/2010',
         patentGrantDate: '2016-04-01',
         patentTitle: 'A method for epidermal desensitization',
@@ -146,7 +146,7 @@ describe('PostDetailPanel: the NDA gate (objective #5)', () => {
   });
 
   it('shows no patent record when the post is not patented', async () => {
-    await panel({ gated: false, ndaState: undefined, body: 'Open research.', details: { ip: 'Open source', patentNumber: '123' } } as Partial<PostDetail>);
+    await panel({ gated: false, ndaState: undefined, body: 'Open research.', details: { ipProtection: 'COPYRIGHT', patentNumber: '123' } } as Partial<PostDetail>);
     expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
   });
 });

@@ -10,13 +10,11 @@ import type { AutofillField } from "./autofill";
 export function fieldsForAutofill(typeId: string): AutofillField[] {
   return schemaFor(typeId).fields.map((field) => {
     if (field.kind === "select") {
-      return {
-        key: field.key,
-        label: field.label,
-        kind: field.kind,
-        multiple: field.multiple === true,
-        options: selectOptions(field).map((o) => ({ value: o, label: o })),
-      };
+      // A select lists plain strings, or { value, label } pairs (project status, IP, access).
+      const options = field.options && isChoiceOptions(field.options)
+        ? field.options.map((o) => ({ value: o.value, label: o.label }))
+        : selectOptions(field).map((o) => ({ value: o, label: o }));
+      return { key: field.key, label: field.label, kind: field.kind, multiple: field.multiple === true, options };
     }
     if (field.kind === "choice" && field.options && isChoiceOptions(field.options)) {
       return {
