@@ -331,8 +331,6 @@ export default function PostDetailPanel({
         <NdaSignatureModal
           statusLabel={ndaLabelOf(post.details)}
           authorName={post.author.displayName}
-          serverLedger
-          cost={0}
           sign={signWith}
           onClose={() => setModalOpen(false)}
         />

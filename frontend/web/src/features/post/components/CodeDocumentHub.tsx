@@ -5,15 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { FeedPost, NdaState } from "@/features/feed/api/feed";
 import { isNdaGatedDetails } from "@/features/post/post-schema";
-import { fetchCreditState } from "@/features/wallet/credits";
-import {
-  ndaRecordFor,
-  ndaTokensSpent,
-  recordNdaSignature,
-  saveRepoUrls,
-  savedRepoUrls,
-  type RepoUrls,
-} from "@/features/post/nda";
+import { saveRepoUrls, savedRepoUrls, type RepoUrls } from "@/features/post/nda";
 import { displayMessage } from "@shared/api/user-message";
 
 /**
@@ -36,19 +28,15 @@ import { displayMessage } from "@shared/api/user-message";
  *                               Trade secret (grey); other values no badge
  *
  * The lock's "Sign NDA to Unlock" opens the digital signature modal: it
- * reads the live wallet balance, needs the full legal name, verifies at
- * least {@link NDA_TOKEN_COST} tokens, deducts them, records the signature
- * and switches this tab to the unlocked view. When a server endpoint is
- * wired through `onSignNda` it becomes the authority (it records and
- * spends); until then the signature and the spend are recorded in this
- * browser (lib/posts/nda.ts) exactly like the prototype's local ledger.
+ * needs the full legal name and signs through the server (`onSignNda`).
+ * Signing is free; the reader then waits for the owner's approval. The
+ * server's `ndaState` alone decides the lock (none, pending, revoked,
+ * approved, owner).
  *
  * IMPORTANT — the assets themselves still arrive in the post's `details`,
  * so anyone can read them in the network response. Real protection needs
  * the posts API to leave them out for viewers who have not signed.
  */
-
-export const NDA_TOKEN_COST = 2;
 
 /** The IP protection values that get a badge on the hub. */
 export type IpBadge = "PATENT_PENDING" | "PATENTED" | "TRADE_SECRET";
@@ -156,74 +144,30 @@ const sectionLabel = "block text-xs font-bold uppercase tracking-widest text-mut
 
 /**
  * The digital signature modal (home.html's nda-request-modal): the patent
- * tag, the clauses, the live wallet ledger, the signature line and the
- * "Sign & Deduct" action. It verifies the balance itself; `sign` performs
- * the recording and the spending (server endpoint when one exists, the
- * local ledger otherwise) and throws the message to show on failure.
+ * tag, the clauses, the signature line and the "Sign NDA" action. Signing is
+ * free; `sign` records it on the server and throws the message to show on
+ * failure.
  */
 export function NdaSignatureModal({
   statusLabel,
   authorName,
-  serverLedger,
-  cost = NDA_TOKEN_COST,
   sign,
   onClose,
 }: {
   statusLabel: string;
   authorName?: string;
-  /** True when a server endpoint records the signature — then its balance is the truth. */
-  serverLedger: boolean;
-  /**
-   * What this signing costs, in tokens. 0 is the server's free unlock
-   * (objective #5, deduction deferred to the token economy): no balance
-   * check, no deduction copy.
-   */
-  cost?: number;
   sign: (signature: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [signature, setSignature] = useState("");
-  const [balance, setBalance] = useState<number | null>(null);
-  const [balanceError, setBalanceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
-
-  // The wallet is read the moment the modal opens: the server's balance,
-  // minus whatever this browser has already spent on NDAs (unless the
-  // server keeps that ledger itself). A free signing asks for nothing.
-  useEffect(() => {
-    if (cost <= 0) return;
-    let alive = true;
-    fetchCreditState().then((state) => {
-      if (!alive) return;
-      if (state.status === "ready") {
-        setBalance(Math.max(0, state.summary.balance - (serverLedger ? 0 : ndaTokensSpent())));
-        setBalanceError(null);
-      } else {
-        setBalance(null);
-        setBalanceError("We could not check your token balance. Please try again.");
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [serverLedger, cost]);
 
   async function submit() {
     const name = signature.trim();
     if (!name) {
       setError("E-Signature verification requires your full name.");
       return;
-    }
-    if (cost > 0) {
-      if (balance === null) {
-        setError(balanceError ?? "We could not check your token balance. Please try again.");
-        return;
-      }
-      if (balance < cost) {
-        setError(`You need ${cost} tokens to sign this NDA. Add tokens in your wallet, then try again.`);
-        return;
-      }
     }
     setSigning(true);
     setError(null);
@@ -267,13 +211,7 @@ export function NdaSignatureModal({
         <p className="text-xs leading-relaxed text-muted">
           The author has flagged this project as <strong className="text-ink">{statusLabel}</strong>
           {authorName ? ` (authored by ${authorName})` : ""}. System rules require you to sign a secure digital NDA
-          (Non-Disclosure Agreement)
-          {cost > 0 ? (
-            <>
-              {" "}and exchange <strong className="text-ink">{cost} tokens</strong> to
-            </>
-          ) : null}{" "}
-          gain developer folder access.
+          (Non-Disclosure Agreement) to gain developer folder access. The owner approves each signing.
         </p>
 
         <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted">
@@ -282,16 +220,6 @@ export function NdaSignatureModal({
           <p>2. The IP stays under the author&apos;s ownership.</p>
           <p>3. This signature is recorded against the post as an audit entry.</p>
         </div>
-
-        {cost > 0 ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-[#92400E]">
-            <span className="tabular-nums">
-              Wallet Token Ledger: <span aria-hidden="true">🪙</span>{" "}
-              {balance !== null ? balance : balanceError ? "—" : "…"}
-            </span>
-            <span className="text-xs font-semibold">costs {cost} tokens</span>
-          </div>
-        ) : null}
 
         <div className="space-y-1">
           <label htmlFor="nda-signature" className="block text-xs font-bold uppercase text-slate-500">
@@ -328,7 +256,7 @@ export function NdaSignatureModal({
             disabled={signing}
             className="w-1/2 cursor-pointer rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-rose-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {signing ? "Signing…" : cost > 0 ? `Sign & Deduct ${cost} Tokens` : "Sign NDA"}
+            {signing ? "Signing…" : "Sign NDA"}
           </button>
         </div>
       </div>
@@ -338,7 +266,6 @@ export function NdaSignatureModal({
 
 export default function CodeDocumentHub({
   post,
-  ndaSigned = false,
   onSignNda,
 }: {
   post: Pick<FeedPost, "id" | "title" | "mine" | "details" | "gated" | "ndaState"> & {
@@ -346,20 +273,14 @@ export default function CodeDocumentHub({
     /** The embedded author block, when the feed carried one (for the modal's byline). */
     author?: { displayName: string };
   };
-  /** True once the server says this viewer has signed the NDA for this post. */
-  ndaSigned?: boolean;
   /**
    * Signs the NDA on the server (recording the signature); the signature the
-   * viewer typed is handed over. Given whenever the feed carried `ndaState`
-   * (objective #5), which then decides the lock — this browser's record only
-   * mirrors it. Without a server the local ledger does the signing instead.
+   * viewer typed is handed over. The owner approves next (objective #5).
    */
   onSignNda?: (signature: string) => Promise<void>;
 }) {
   const details = (post.details ?? {}) as Record<string, unknown>;
   const status = ipBadgeOf(details);
-  const [signed, setSigned] = useState(false);
-  const [deducted, setDeducted] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   // The author's saved repository anchors (loaded after mount, so the
   // server render and the first client render agree).
@@ -368,19 +289,14 @@ export default function CodeDocumentHub({
   const [repoSaved, setRepoSaved] = useState(false);
   const [repoError, setRepoError] = useState<string | null>(null);
   // The viewer's server-side state, kept here so a signing can move it to
-  // 'pending' without a refetch. Undefined = an older server: the local
-  // record below keeps its old say.
-  const [serverState, setServerState] = useState<NdaState | undefined>(post.ndaState);
+  // 'pending' without a refetch. A post without one is treated as unsigned.
+  const [serverState, setServerState] = useState<NdaState>(post.ndaState ?? "none");
   useEffect(() => {
-    setServerState(post.ndaState);
+    setServerState(post.ndaState ?? "none");
   }, [post.ndaState]);
 
-  // A signing made earlier (in this browser) unlocks straight away and
-  // shows what it spent — only while the server has no opinion of its own.
+  // The author's saved repository anchors.
   useEffect(() => {
-    const record = ndaRecordFor(post.id);
-    setSigned(record !== null);
-    setDeducted(record?.tokensSpent ?? 0);
     const saved = savedRepoUrls(post.id);
     setSavedRepos(saved);
     setRepoDraft(
@@ -393,12 +309,7 @@ export default function CodeDocumentHub({
 
   // The server's `gated` is authoritative; without it, the same accessPolicy rule here.
   const gated = post.gated ?? isNdaGatedDetails(details);
-  const serverKnows = serverState !== undefined;
-  const unlocked = !gated ||
-    post.mine === true ||
-    (serverKnows
-      ? serverState === "approved" || serverState === "owner"
-      : ndaSigned || signed);
+  const unlocked = !gated || post.mine === true || serverState === "approved" || serverState === "owner";
 
   const pdf = str(details.documentPdfUrl);
   const github = savedRepos ? savedRepos.github : str(details.githubRepoUrl);
@@ -414,22 +325,11 @@ export default function CodeDocumentHub({
   const files = post.attachmentCount ?? 0;
   const nothing = !links.pdf && !links.github && !links.drive && !links.demo && files === 0;
 
-  /** The signing itself: the server's endpoint when there is one, else this browser's ledger. */
+  /** Signs through the server; signed is not unlocked, the owner approves next (objective #5). */
   async function signWith(signature: string) {
-    if (onSignNda) {
-      await onSignNda(signature);
-      recordNdaSignature(post.id, signature, 0); // the server keeps the record
-      if (serverKnows) {
-        // Signed, not unlocked: the owner approves next (objective #5).
-        setServerState("pending");
-        return;
-      }
-      setSigned(true);
-      return;
-    }
-    recordNdaSignature(post.id, signature, NDA_TOKEN_COST);
-    setSigned(true);
-    setDeducted(NDA_TOKEN_COST);
+    if (!onSignNda) throw new Error("Signing is not available here. Please open the post and try again.");
+    await onSignNda(signature);
+    setServerState("pending");
   }
 
   function saveRepos() {
@@ -451,7 +351,7 @@ export default function CodeDocumentHub({
     const label = ndaLabelOf(details);
     // The server's state says where the reader is in the flow: nothing yet
     // (or a withdrawn approval — they may sign again), or waiting on the owner.
-    const waiting = serverKnows && serverState === "pending";
+    const waiting = serverState === "pending";
     return (
       <div className="space-y-2">
         <PatentBadge status={status} />
@@ -476,14 +376,11 @@ export default function CodeDocumentHub({
           ) : (
             <>
               <p className="max-w-xs text-xs leading-relaxed text-muted">
-                This project is tagged <strong className="text-ink">{label}</strong>.{" "}
-                {serverKnows ? (
-                  <>Sign a digital NDA to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video. The owner approves each signing.</>
-                ) : (
-                  <>Sign a digital NDA (costs {NDA_TOKEN_COST} tokens) to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video.</>
-                )}
+                This project is tagged <strong className="text-ink">{label}</strong>. Sign a digital NDA to reveal
+                the GitHub link, Google Drive link, research PDFs, and hardware demo video. The owner approves each
+                signing.
               </p>
-              {serverKnows && serverState === "revoked" ? (
+              {serverState === "revoked" ? (
                 <p className="max-w-xs text-xs font-semibold text-rose-600">
                   Your earlier access was withdrawn by the owner. You can sign again.
                 </p>
@@ -502,8 +399,6 @@ export default function CodeDocumentHub({
           <NdaSignatureModal
             statusLabel={label}
             authorName={post.author?.displayName}
-            serverLedger={onSignNda !== undefined}
-            cost={serverKnows ? 0 : NDA_TOKEN_COST}
             sign={signWith}
             onClose={() => setModalOpen(false)}
           />
@@ -520,11 +415,6 @@ export default function CodeDocumentHub({
           <span className="text-xs text-muted">
             {post.mine === true ? "Visible to you as the author." : "Unlocked with your NDA."}
           </span>
-          {deducted > 0 ? (
-            <span className="text-xs font-semibold text-muted">
-              {deducted} tokens deducted from your wallet ledger.
-            </span>
-          ) : null}
         </div>
       ) : null}
 

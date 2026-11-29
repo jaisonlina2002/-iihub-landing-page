@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { recordNdaSignature } from '@/features/post/nda';
 import CodeDocumentHub, { ipBadgeOf, videoEmbed } from './CodeDocumentHub';
 
 const links = {
@@ -10,25 +9,17 @@ const links = {
   demoVideoUrl: 'https://youtu.be/dQw4w9WgXcQ',
 };
 const post = (details: Record<string, string>, mine?: boolean) => ({ id: 'p1', title: 'Soil sensors', mine, details });
-
-const ORIGINAL_BALANCE = process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE;
+const locked = { ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' };
 
 beforeEach(() => {
-  // Each test starts with a clean local NDA ledger and repository saves.
+  // Each test starts with no saved repository anchors.
   window.localStorage.clear();
-  process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE = '5';
 });
 
-afterEach(() => {
-  if (ORIGINAL_BALANCE === undefined) delete process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE;
-  else process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE = ORIGINAL_BALANCE;
-});
-
-/** Opens the signature modal and waits until the wallet ledger has been read. */
-async function openNdaModal(balance = process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE ?? '5') {
+/** Opens the signature modal. */
+async function openNdaModal() {
   fireEvent.click(screen.getByRole('button', { name: 'Sign NDA to Unlock' }));
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
-  expect(await screen.findByText(`Wallet Token Ledger: ${balance}`)).toBeInTheDocument();
 }
 
 describe('CodeDocumentHub: open projects', () => {
@@ -58,10 +49,10 @@ describe('CodeDocumentHub: patent protection', () => {
   it('locks a patent-pending project for others, with a yellow badge and the NDA text', () => {
     render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING', accessPolicy: 'NDA_REQUIRED' })} />);
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
-    expect(screen.getByText(/Sign a digital NDA \(costs 2 tokens\)/)).toBeInTheDocument();
     expect(
       screen.getByText(/reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/tokens/)).toBeNull();
     // The badge comes first; the explanation names the status again.
     expect(screen.getAllByText('Patent pending')[0].className).toMatch(/amber/);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
@@ -69,12 +60,12 @@ describe('CodeDocumentHub: patent protection', () => {
   });
 
   it('marks a Patented project with a red badge', () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
+    render(<CodeDocumentHub post={post(locked)} />);
     expect(screen.getAllByText('Patented')[0].className).toMatch(/rose/);
   });
 
-  it('offers the signature flow instead of a disabled button, and opens the modal', async () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
+  it('offers the free signature flow instead of a disabled button, and opens the modal', async () => {
+    render(<CodeDocumentHub post={post(locked)} />);
     const button = screen.getByRole('button', { name: 'Sign NDA to Unlock' });
     expect(button).toBeEnabled();
     fireEvent.click(button);
@@ -82,108 +73,43 @@ describe('CodeDocumentHub: patent protection', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Protected Intellectual Property');
     expect(dialog).toHaveTextContent('NDA clauses summary');
-    expect(dialog).toHaveTextContent('costs 2 tokens');
+    expect(dialog).toHaveTextContent('The owner approves each signing.');
+    expect(dialog).not.toHaveTextContent(/tokens/);
     expect(screen.getByLabelText('Input Electronic Signature to Unlock')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign NDA' })).toBeInTheDocument();
     // Behind the modal the lock still holds: no asset link is reachable.
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it('requires a full legal name before it signs anything', async () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
+    const sign = jest.fn();
+    render(<CodeDocumentHub post={post(locked)} onSignNda={sign} />);
     await openNdaModal();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'E-Signature verification requires your full name.',
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('E-Signature verification requires your full name.');
+    expect(sign).not.toHaveBeenCalled();
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
   });
 
-  it('warns when the wallet holds fewer than 2 tokens', async () => {
-    process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE = '1';
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING', accessPolicy: 'NDA_REQUIRED' })} />);
-    await openNdaModal('1');
-    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
-      target: { value: 'Ada Lovelace' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'You need 2 tokens to sign this NDA. Add tokens in your wallet, then try again.',
-    );
-    expect(screen.getByText(/Sign a digital NDA \(costs 2 tokens\)/)).toBeInTheDocument();
-  });
-
-  it('unlocks after a signature the local ledger records, deducting the 2 tokens', async () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
-    await openNdaModal();
-    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
-      target: { value: 'Ada Lovelace' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-
-    expect(await screen.findByText('Unlocked with your NDA.')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('2 tokens deducted from your wallet ledger.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /GitHub Repo/ })).toHaveAttribute('href', links.githubRepoUrl);
-    // The signing survives a reload of this browser.
-    const saved: Record<string, { signature: string; tokensSpent: number }> = JSON.parse(
-      window.localStorage.getItem('iihub:nda:signed') ?? '{}',
-    );
-    expect(saved.p1).toMatchObject({ signature: 'Ada Lovelace', tokensSpent: 2 });
-  });
-
-  it('stays unlocked across a reload of this browser (the signing is on record)', async () => {
-    const first = render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
-    await openNdaModal();
-    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
-      target: { value: 'Ada Lovelace' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-    await screen.findByText('Unlocked with your NDA.');
-    first.unmount();
-
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} />);
-    expect(screen.queryByText(/is Protected/)).toBeNull();
-    expect(screen.getByText('Unlocked with your NDA.')).toBeInTheDocument();
-    expect(screen.getByText('2 tokens deducted from your wallet ledger.')).toBeInTheDocument();
-  });
-
   it('opens for the author without any NDA', () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' }, true)} />);
+    render(<CodeDocumentHub post={post(locked, true)} />);
     expect(screen.queryByText(/is Protected/)).toBeNull();
     expect(screen.getByText('Visible to you as the author.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /GitHub Repo/ })).toBeInTheDocument();
   });
 
-  it('opens for a viewer the server says has signed', () => {
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} ndaSigned />);
-    expect(screen.getByText('Unlocked with your NDA.')).toBeInTheDocument();
-  });
-
-  it('unlocks after a successful server signature, and shows the server’s error otherwise', async () => {
-    const fail = jest.fn().mockRejectedValueOnce(new Error('Not enough tokens: signing needs 2.'));
-    const { unmount } = render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' })} onSignNda={fail} />);
+  it('shows the server’s error and stays locked when signing fails', async () => {
+    const fail = jest.fn().mockRejectedValueOnce(new Error('This NDA cannot be signed right now.'));
+    render(<CodeDocumentHub post={post(locked)} onSignNda={fail} />);
     await openNdaModal();
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not enough tokens: signing needs 2.');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This NDA cannot be signed right now.');
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
-    unmount();
-
-    const ok = jest.fn().mockResolvedValue(undefined);
-    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING', accessPolicy: 'NDA_REQUIRED' })} onSignNda={ok} />);
-    await openNdaModal();
-    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
-      target: { value: 'Ada Lovelace' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
-    expect(await screen.findByText('Unlocked with your NDA.')).toBeInTheDocument();
-    expect(ok).toHaveBeenCalledWith('Ada Lovelace');
-    // The server keeps its own ledger, so this browser adds no deduction line.
-    expect(screen.queryByText(/tokens deducted/)).toBeNull();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 });
 
@@ -241,11 +167,8 @@ describe('CodeDocumentHub: the server-authority NDA gate (objective #5)', () => 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Sign NDA');
     expect(screen.getByRole('button', { name: 'Sign NDA' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign & Deduct/ })).toBeNull();
-    // No wallet ledger, no token copy: the unlock is free while the deduction is deferred.
-    expect(screen.queryByText(/Wallet Token Ledger/)).toBeNull();
-    expect(screen.queryByText(/costs 2 tokens/)).toBeNull();
-    expect(screen.queryByText(/costs 0 tokens/)).toBeNull();
+    // Signing is free: no wallet, no token wording anywhere.
+    expect(dialog).not.toHaveTextContent(/tokens/);
   });
 
   it('signing through the server ends in "Awaiting owner approval", not unlocked', async () => {
@@ -287,18 +210,18 @@ describe('CodeDocumentHub: the server-authority NDA gate (objective #5)', () => 
     expect(screen.getByRole('link', { name: /GitHub Repo/ })).toBeInTheDocument();
   });
 
-  it('the local record never overrides a server state that says pending', () => {
-    // This browser "signed" earlier; the server's pending still waits.
-    recordNdaSignature('p1', 'Ada Lovelace', 0);
-    render(<CodeDocumentHub post={serverPost('pending')} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Awaiting owner approval');
-    expect(screen.queryByText('Unlocked with your NDA.')).toBeNull();
-  });
-
-  it('an older server (no gated/ndaState) keeps the local ledger path untouched', async () => {
-    render(<CodeDocumentHub post={{ id: 'p1', title: 'Soil sensors', details: { ...links, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' } }} />);
-    expect(screen.getByText(/costs 2 tokens/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign NDA to Unlock' })).toBeInTheDocument();
+  it('treats a post that carries no NDA state as unsigned: locked, free signing, then waiting', async () => {
+    const sign = jest.fn().mockResolvedValue(undefined);
+    render(<CodeDocumentHub post={post(locked)} onSignNda={sign} />);
+    expect(screen.queryByText(/tokens/)).toBeNull();
+    await openNdaModal();
+    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
+      target: { value: 'Ada Lovelace' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Awaiting owner approval');
+    expect(sign).toHaveBeenCalledWith('Ada Lovelace');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 });
 
