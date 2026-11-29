@@ -15,7 +15,18 @@ import { RbacService } from '../../../identity-service/auth/rbac/rbac.service';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
 import { postTypeAllowedFor, publishRequiredFields } from '../post-types';
-import { hasIpConsent, IP_CONSENT_KEY, IP_CONSENT_VERSION, isNdaGated } from '../../../feed-service/posts/post-visibility';
+import {
+  hasIpConsent,
+  IP_CONSENT_KEY,
+  IP_CONSENT_VERSION,
+  isAccessPolicyValid,
+  isIpProtectionValid,
+  isLifecycleStatusValid,
+  isNdaGated,
+  isProjectStageValid,
+  LIFECYCLE_STATUSES,
+  PROJECT_STAGES_BY_TYPE,
+} from '../../../feed-service/posts/post-visibility';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../../notification-service/alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
@@ -153,6 +164,7 @@ export class PostsService {
       throw new BadRequestException(AUDIENCE_NOT_ALLOWED);
     }
     this.checkDetails(dto.details);
+    await this.validateProjectFields(dto.postType, dto.details);
     const post = await this.prisma.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: {
@@ -178,6 +190,7 @@ export class PostsService {
 
     const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
     if (!current) throw new NotFoundException(POST_NOT_FOUND);
+    await this.validateProjectFields(dto.postType ?? current.postType, dto.details, postId);
     if (dto.postType !== undefined && !postTypeAllowedFor(dto.postType, current.accountType)) {
       throw new ForbiddenException(TYPE_NOT_ALLOWED);
     }
@@ -191,7 +204,7 @@ export class PostsService {
     if (dto.postType !== undefined) data.postType = dto.postType;
     if (dto.title !== undefined) data.title = dto.title || null;
     if (dto.body !== undefined) data.body = dto.body || null;
-    if (dto.details !== undefined) data.details = dto.details;
+    if (dto.details !== undefined) data.details = { ...(current.details as Record<string, unknown>), ...dto.details };
 
     // A live post keeps the bar it passed at publish: the edit may change the
     // words, but it cannot blank the title or body the feed shows.
@@ -246,6 +259,39 @@ export class PostsService {
             entityId: postId,
             oldValue: { audience: current.audience },
             newValue: { audience: dto.audience },
+          },
+          tx,
+        );
+      }
+      // Phase 1a: audit accessPolicy and lifecycleStatus changes.
+      const newAccessPolicy = dto.details?.accessPolicy;
+      const oldAccessPolicy = (current.details as Record<string, unknown> | null)?.accessPolicy;
+      if (newAccessPolicy !== undefined && newAccessPolicy !== oldAccessPolicy) {
+        await this.audit?.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'post_access_policy_change',
+            entityType: 'post',
+            entityId: postId,
+            oldValue: { accessPolicy: oldAccessPolicy ?? null },
+            newValue: { accessPolicy: newAccessPolicy },
+          },
+          tx,
+        );
+      }
+      const newLifecycle = dto.details?.lifecycleStatus;
+      const oldLifecycle = (current.details as Record<string, unknown> | null)?.lifecycleStatus;
+      if (newLifecycle !== undefined && newLifecycle !== oldLifecycle) {
+        await this.audit?.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'post_lifecycle_change',
+            entityType: 'post',
+            entityId: postId,
+            oldValue: { lifecycleStatus: oldLifecycle ?? null },
+            newValue: { lifecycleStatus: newLifecycle },
           },
           tx,
         );
@@ -377,6 +423,7 @@ export class PostsService {
           missing,
         });
       }
+      await this.validateProjectFields(post.postType, post.details as Record<string, unknown> | undefined, postId);
       const gated = isNdaGated(post.postType, post.details);
       if (gated && !hasIpConsent(post.details)) throw ipConsentMissing();
 
@@ -512,5 +559,46 @@ export class PostsService {
     if (details && Buffer.byteLength(JSON.stringify(details)) > DETAILS_MAX_BYTES) {
       throw new UnprocessableEntityException(POST_ERRORS.DETAILS_TOO_LARGE);
     }
+  }
+
+  /**
+   * Phase 1a: validate the four new project fields when present, and the
+   * public preview designation. Awaited by every caller: a refused preview
+   * must reach the client as a 400, never as an unhandled rejection.
+   */
+  private async validateProjectFields(postType: string, details: Record<string, unknown> | undefined, postId?: string): Promise<void> {
+    if (!details) return;
+    if (details.lifecycleStatus !== undefined && !isLifecycleStatusValid(details.lifecycleStatus)) {
+      throw new BadRequestException('lifecycleStatus must be one of: ' + LIFECYCLE_STATUSES.join(', '));
+    }
+    if (details.projectStage !== undefined && !isProjectStageValid(postType, details.projectStage)) {
+      const allowed = PROJECT_STAGES_BY_TYPE[postType];
+      throw new BadRequestException('projectStage must be one of: ' + (allowed ? allowed.join(', ') : '(none for this type)'));
+    }
+    if (details.ipProtection !== undefined && !isIpProtectionValid(details.ipProtection)) {
+      throw new BadRequestException('ipProtection must be one of: NONE, COPYRIGHT, TRADE_SECRET, PATENT_PENDING, PATENTED, OPEN_SOURCE');
+    }
+    if (details.accessPolicy !== undefined && !isAccessPolicyValid(details.accessPolicy)) {
+      throw new BadRequestException('accessPolicy must be one of: PUBLIC, NDA_REQUIRED');
+    }
+    // Public preview image: must be a clean image attachment belonging to this post.
+    if (details.publicPreviewAttachmentId !== undefined && details.publicPreviewAttachmentId !== null && details.publicPreviewAttachmentId !== '') {
+      if (typeof details.publicPreviewAttachmentId !== 'string' || !/^[0-9a-f-]{36}$/i.test(details.publicPreviewAttachmentId)) {
+        throw new BadRequestException('publicPreviewAttachmentId must be a valid attachment id');
+      }
+      // A new post has no attachments yet, so nothing can be designated.
+      if (!postId) throw new BadRequestException('Public preview attachment does not belong to this post');
+      await this.validatePublicPreview(postId, details.publicPreviewAttachmentId as string);
+    }
+  }
+
+  private async validatePublicPreview(postId: string, attachmentId: string): Promise<void> {
+    const row = await this.prisma.postAttachment.findFirst({
+      where: { id: attachmentId, postId },
+      select: { contentType: true, scanStatus: true },
+    });
+    if (!row) throw new BadRequestException('Public preview attachment does not belong to this post');
+    if (!/^image\/(png|jpe?g|webp)$/i.test(row.contentType)) throw new BadRequestException('Public preview must be an image');
+    if (row.scanStatus !== 'clean') throw new BadRequestException('Public preview attachment must be scanned clean');
   }
 }

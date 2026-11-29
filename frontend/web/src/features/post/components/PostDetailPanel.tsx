@@ -8,6 +8,7 @@ import type { PostDetail, PostStats } from "@/features/feed/api/engagement";
 import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/features/feed/api/feed";
 import { signNda } from "@/features/post/api/nda";
 import { cardView, domainOfType, fieldText, IP_INDEPENDENCE_NOTICE, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
+import { publicPreviewUrl } from "@/features/feed/api/feed";
 import { postTypeLabel } from "@/features/post/types";
 import { showsWorkspace } from "@/features/post/workspace";
 import { initialsOf } from "@/shared/utils/text";
@@ -173,6 +174,19 @@ export default function PostDetailPanel({
             <Glyph d="M3 9l9-5 9 5-9 5-9-5zM7 11v5c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-5" className="h-[18px] w-[18px] shrink-0 text-primary" />
             <span className="font-medium text-muted">{view.lead.label}:</span>
             <span className="min-w-0 break-words font-semibold text-ink">{view.lead.value}</span>
+          </div>
+        ) : null}
+
+        {/* Public preview image (visible to everyone, even on NDA-gated posts). */}
+        {typeof post.details?.publicPreviewAttachmentId === 'string' && post.details.publicPreviewAttachmentId ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={publicPreviewUrl(post.id, 960)}
+              alt="Public preview"
+              className="h-auto w-full object-cover"
+              loading="lazy"
+            />
           </div>
         ) : null}
 

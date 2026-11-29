@@ -149,10 +149,63 @@ const NDA_POST_TYPES = new Set([
 const GATED_IP_VALUES = new Set(['ready for patent', 'patented']);
 const GATED_PATENT_VALUES = new Set(['ready_for_patent', 'patented']);
 
+export const LIFECYCLE_STATUSES = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
+export type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
+
+export const IP_PROTECTION_VALUES = ['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE'] as const;
+export type IpProtection = (typeof IP_PROTECTION_VALUES)[number];
+
+export const ACCESS_POLICY_VALUES = ['PUBLIC', 'NDA_REQUIRED'] as const;
+export type AccessPolicy = (typeof ACCESS_POLICY_VALUES)[number];
+
+export const PROJECT_STAGES_BY_TYPE: Record<string, readonly string[]> = {
+  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
+  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
+  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
+  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
+  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
+  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
+  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
+};
+
+export function isLifecycleStatusValid(value: unknown): value is LifecycleStatus {
+  return typeof value === 'string' && (LIFECYCLE_STATUSES as readonly string[]).includes(value);
+}
+
+export function isIpProtectionValid(value: unknown): value is IpProtection {
+  return typeof value === 'string' && (IP_PROTECTION_VALUES as readonly string[]).includes(value);
+}
+
+export function isAccessPolicyValid(value: unknown): value is AccessPolicy {
+  return typeof value === 'string' && (ACCESS_POLICY_VALUES as readonly string[]).includes(value);
+}
+
+export function validStagesForType(postType: string): readonly string[] {
+  return PROJECT_STAGES_BY_TYPE[postType] ?? [];
+}
+
+export function isProjectStageValid(postType: string, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return validStagesForType(postType).includes(value);
+}
+
+/**
+ * NDA gating (Phase 1a). New-format records carry `accessPolicy`; legacy
+ * records do not. Presence of the `accessPolicy` key makes the record new-format
+ * and `accessPolicy` authoritative (fail-closed on invalid/missing/empty).
+ */
 export function isNdaGated(postType: string, details: unknown): boolean {
   if (!NDA_POST_TYPES.has(postType)) return false;
   if (!details || typeof details !== 'object' || Array.isArray(details)) return false;
   const record = details as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, 'accessPolicy')) {
+    const v = typeof record['accessPolicy'] === 'string' ? record['accessPolicy'].trim().toLowerCase() : '';
+    if (v === 'nda_required') return true;
+    if (v === 'public') return false;
+    // invalid / null / empty / whitespace -> fail closed
+    return true;
+  }
+  // legacy fallback
   const ip = typeof record['ip'] === 'string' ? record['ip'].trim().toLowerCase() : '';
   if (GATED_IP_VALUES.has(ip)) return true;
   const patent = typeof record['patentStatus'] === 'string' ? record['patentStatus'].trim().toLowerCase() : '';
@@ -190,4 +243,15 @@ export const PROTECTED_DETAIL_KEYS = [
   'doi',
   'archive',
   'deck',
+  // Confidential IP / patent metadata (Phase 1a).
+  'patentApplicationNumber',
+  'patentGrantDate',
+  'patentTitle',
+  'patentNumber',
+  'patentApplicationStatus',
+  'patentJurisdiction',
+  'patentFilingDate',
+  'openSourceLicense',
+  'ipPublicationConsent',
+  'patentReadiness',
 ] as const;

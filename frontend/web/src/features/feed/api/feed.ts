@@ -206,6 +206,11 @@ export function attachmentImageUrl(postId: string, attachmentId: string, width: 
   return `${API_BASE_URL}${FEED_ROUTE}/${postId}/attachments/${attachmentId}/image?width=${width}`;
 }
 
+/** Public preview image for a post (no NDA required). */
+export function publicPreviewUrl(postId: string, width: 480 | 960): string {
+  return `${API_BASE_URL}${FEED_ROUTE}/${postId}/public-preview?width=${width}`;
+}
+
 /** A 480/960 srcSet for the post card, so a phone never downloads a 2800 px original. */
 export function attachmentSrcSet(postId: string, attachmentId: string): string {
   return `${attachmentImageUrl(postId, attachmentId, 480)} 480w, ${attachmentImageUrl(postId, attachmentId, 960)} 960w`;

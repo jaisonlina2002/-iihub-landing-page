@@ -84,6 +84,12 @@ export function isPatented(details: Readonly<Record<string, unknown>> | null | u
  * post-visibility.ts; the category half is the composer's showPatent.
  */
 export function isNdaGatedDetails(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  if (details && Object.prototype.hasOwnProperty.call(details, 'accessPolicy')) {
+    const v = typeof details['accessPolicy'] === 'string' ? details['accessPolicy'].trim().toLowerCase() : '';
+    if (v === 'nda_required') return true;
+    if (v === 'public') return false;
+    return true; // fail closed
+  }
   const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
   const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
   return ip === 'ready for patent' || ip === 'patented' || patent === 'ready_for_patent' || patent === 'patented';
@@ -692,6 +698,37 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     },
   },
 };
+
+/** Universal project fields (Phase 1b). Injected into the seven project types below. */
+const PROJECT_LIFECYCLE_OPTIONS = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
+const PROJECT_IP_OPTIONS = ['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE'] as const;
+const PROJECT_ACCESS_OPTIONS = ['PUBLIC', 'NDA_REQUIRED'] as const;
+const PROJECT_STAGES: Readonly<Record<string, readonly string[]>> = {
+  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
+  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
+  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
+  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
+  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
+  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
+  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
+};
+
+const PROJECT_UNIVERSAL_FIELDS: (typeId: string) => readonly FieldDef[] = (typeId) => [
+  { key: 'lifecycleStatus', label: 'Project lifecycle status', kind: 'select', required: false, options: [...PROJECT_LIFECYCLE_OPTIONS] },
+  { key: 'projectStage', label: 'Project stage', kind: 'select', required: false, options: [...(PROJECT_STAGES[typeId] ?? [])] },
+  { key: 'ipProtection', label: 'IP protection', kind: 'select', required: false, options: [...PROJECT_IP_OPTIONS] },
+  { key: 'accessPolicy', label: 'Content access', kind: 'select', required: false, options: [...PROJECT_ACCESS_OPTIONS] },
+];
+
+const PROJECT_TYPE_IDS = new Set(Object.keys(PROJECT_STAGES));
+
+// Inject universal fields into each project type's schema (mutable at module load).
+for (const typeId of PROJECT_TYPE_IDS) {
+  const schema = TYPE_SCHEMAS[typeId];
+  if (schema) {
+    (schema as unknown as { fields: FieldDef[] }).fields = [...schema.fields, ...PROJECT_UNIVERSAL_FIELDS(typeId)];
+  }
+}
 
 /** Unknown or future types get the title and Description only, never invented fields. */
 const GENERIC_SCHEMA: TypeSchema = {

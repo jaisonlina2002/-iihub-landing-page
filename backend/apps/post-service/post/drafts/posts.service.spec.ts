@@ -437,10 +437,17 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect(post.status).toBe('published');
       expect(await debits(user)).toBe(1);
 
-      // A live gated post cannot drop the consent in an edit.
+      // A live gated post cannot drop the consent in an edit. Edits merge into
+      // the saved details (Phase 1), so dropping it means clearing it.
       await expect(
-        posts.updateDraft(user, id, { expectedVersion: post.version, details: { ip: 'Ready for patent' } }),
+        posts.updateDraft(user, id, {
+          expectedVersion: post.version,
+          details: { ip: 'Ready for patent', ipPublicationConsent: '' },
+        }),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      // An edit that leaves the consent out keeps the one already given.
+      const kept = await posts.updateDraft(user, id, { expectedVersion: post.version, details: { ip: 'Ready for patent' } });
+      expect(kept.details).toMatchObject({ ipPublicationConsent: '2026-11-27' });
     });
 
     it('a post that is not gated publishes without the consent box', async () => {

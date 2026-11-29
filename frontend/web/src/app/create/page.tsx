@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/shared/layout/AppShell";
 import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/shared/layout/PageSkeletons";
 import AttachmentUploader from "@/features/post/components/create/AttachmentUploader";
+import type { PostAttachment } from "@/features/post/api/post-attachments";
 import PostImagesUploader from "@/features/post/components/create/PostImagesUploader";
 import { Icon } from "@/features/landing/icons";
 import { getErrorMessage } from "@/shared/api-client/client";
@@ -244,6 +245,16 @@ function CreatePostForm() {
   // every type keeps whatever was typed into it — nothing is discarded and
   // nothing leaks from one type into another.
   const [valuesByType, setValuesByType] = useState<Record<string, Record<string, string>>>({});
+  // Clean images on the draft, offered as the public preview.
+  const [uploadedImages, setUploadedImages] = useState<PostAttachment[]>([]);
+  // The chosen preview, and the one the loaded draft already had: when that
+  // one is cleared, the save must send "" (the API keeps keys a save omits).
+  const [publicPreviewId, setPublicPreviewId] = useState<string>("");
+  const [savedPreviewId, setSavedPreviewId] = useState<string>("");
+  // Stable, so the uploader's effect runs when its files change, not on every render.
+  const handleAttachmentsChange = useCallback((attachments: PostAttachment[]) => {
+    setUploadedImages(attachments.filter((a) => /^image\//i.test(a.contentType) && a.scanStatus === "clean"));
+  }, []);
   // Tags belong to the post, not to one type, so they live outside the
   // per-type values and follow the draft into `details.tags`.
   const [tags, setTags] = useState("");
@@ -349,6 +360,10 @@ function CreatePostForm() {
         setEditingPublished(post.status === "published");
         setAudience((post as { audience?: string }).audience === "institution" ? "institution" : "public");
         const details = (post.details ?? {}) as Record<string, unknown>;
+        const savedPreview =
+          typeof details.publicPreviewAttachmentId === "string" ? details.publicPreviewAttachmentId : "";
+        setPublicPreviewId(savedPreview);
+        setSavedPreviewId(savedPreview);
         const rawTags = details.tags;
         setTags(
           Array.isArray(rawTags)
@@ -493,10 +508,11 @@ function CreatePostForm() {
   const showPatent = category === "research" || category === "venture";
   // When the chosen IP status is "Patented", collect the structured patent
   // record (application number, grant date, title, patent number, status).
-  const patented = recordIsPatented(values);
+  // Phase 1c: also honour the new ipProtection field (backward compatible).
+  const patented = recordIsPatented(values) || (values.ipProtection ?? '').trim() === 'PATENTED';
   // "Ready for patent" asks the ten disclosure points before the post goes
   // out; the answers are scored and can advise an open-source post instead.
-  const readyForPatent = showPatent && (values.ip ?? "").trim() === "Ready for patent";
+  const readyForPatent = showPatent && ((values.ip ?? "").trim() === "Ready for patent" || (values.ipProtection ?? "").trim() === 'PATENT_PENDING');
   const readiness = patentReadinessOf(values);
   const readinessScore = scorePatentReadiness(readiness);
   // Ready for patent or Patented puts the post behind the NDA, and its owner
@@ -711,6 +727,9 @@ function CreatePostForm() {
       ...(readinessJson ? { patentReadiness: readinessJson } : {}),
       // The owner's consent to publish a gated post: the wording version they ticked.
       ...(ndaGated && ipConsent ? { [IP_CONSENT_KEY]: IP_CONSENT_VERSION } : {}),
+      // Public preview image (NDA-safe): the designated attachment id, or ""
+      // to clear one the draft already had ("None" chosen).
+      ...(publicPreviewId || savedPreviewId ? { publicPreviewAttachmentId: publicPreviewId } : {}),
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -1220,7 +1239,27 @@ function CreatePostForm() {
                   onChange={setValue}
                   fields={step === 2 ? basicFields : detailFields}
                   headerSlot={
-                    <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} compact />
+                    <div className="flex flex-col gap-2">
+                      <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} onAttachmentsChange={handleAttachmentsChange} compact />
+                      {uploadedImages.length > 0 ? (
+                        <label className="text-xs font-semibold text-slate-600">
+                          Public preview image (visible to everyone)
+                          <select
+                            value={publicPreviewId}
+                            onChange={(e) => setPublicPreviewId(e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                          >
+                            <option value="">None</option>
+                            {uploadedImages.map((img) => (
+                              <option key={img.id} value={img.id}>{img.fileName}</option>
+                            ))}
+                          </select>
+                          <span className="mt-1 block text-xs text-slate-500">
+                            This image will be visible to everyone, even if the post requires an NDA.
+                          </span>
+                        </label>
+                      ) : null}
+                    </div>
                   }
                   titleSlot={
                     step === 2 ? (
