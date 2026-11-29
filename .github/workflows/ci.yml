@@ -44,7 +44,9 @@ name: IIHub AEMS CI Pipeline
 #   - Started by hand: incremental too; tick "full" to run everything.
 #   - Security on every run: no secrets in the changed files (gitleaks), no
 #     high or critical vulnerability in production dependencies (npm audit).
-#   - A failure does not stop the other parts: every problem shows in one run.
+#   - The first failing step stops the run (ci/fail-fast, 2026-11-29): no
+#     time is spent on later steps once something is broken; the summary
+#     still runs and names the failure.
 # Skipped steps do not fail the run. CSS is NOT skipped: Tailwind and Next.js
 # compile it during the frontend build.
 on:
@@ -157,14 +159,14 @@ jobs:
       # The job-end hook removes them.
       - name: "Backend: Start test databases"
         id: be_dbs
-        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.decide.outputs.backend != 'none' }}
         run: bash scripts/ci-test-dbs.sh start
 
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
       - name: "Security: no secrets in the code"
         id: secrets
-        if: ${{ !cancelled() && steps.decide.outcome == 'success' }}
+        if: ${{ success() && steps.decide.outcome == 'success' }}
         env:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -192,7 +194,7 @@ jobs:
       # ---------------------------------------------------------------
       - name: "Backend: Assert prestart:dev runs prisma generate"
         id: be_prestart
-        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
           node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
@@ -201,7 +203,7 @@ jobs:
       # npm install and the same result on every run.
       - name: "Backend: Install Dependencies"
         id: be_install
-        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm ci --no-audit --no-fund
 
@@ -209,25 +211,25 @@ jobs:
       # critical: fix by upgrading; see `npm audit` for the advisory.
       - name: "Backend: Security: dependency vulnerabilities"
         id: be_audit
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm audit --omit=dev --audit-level=high
 
       - name: "Backend: Fix Binary Permissions"
         id: be_perm
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Backend: Code Quality (Lint)"
         id: be_lint
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
       - name: "Backend: Type Check (tsc)"
         id: be_tsc
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
@@ -237,37 +239,37 @@ jobs:
       # ---------------------------------------------------------------
       - name: "Frontend: Install Dependencies"
         id: fe_install
-        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npm ci --no-audit --no-fund
 
       - name: "Frontend: Security: dependency vulnerabilities"
         id: fe_audit
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npm audit --omit=dev --audit-level=high
 
       - name: "Frontend: Fix Binary Permissions"
         id: fe_perm
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Frontend: Code Quality (Lint)"
         id: fe_lint
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npm run lint --if-present
 
       - name: "Frontend: Type Check (tsc)"
         id: fe_tsc
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npx --no-install tsc --noEmit
 
       - name: "Backend: Apply Migrations (migrate:deploy)"
         id: be_migrate
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -285,7 +287,7 @@ jobs:
       # these two commands prove the schema and migrations still agree.
       - name: "Backend: Database check"
         id: be_dbcheck
-        if: ${{ !cancelled() && steps.be_migrate.outcome == 'success' && steps.decide.outputs.dbcheck == 'true' }}
+        if: ${{ success() && steps.be_migrate.outcome == 'success' && steps.decide.outputs.dbcheck == 'true' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -321,7 +323,7 @@ jobs:
 
       - name: "Backend: Run Test Suites"
         id: be_test
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -387,7 +389,7 @@ jobs:
       # sign-in or one-time-code files change (full or targeted coverage run).
       - name: "Backend: Report Auth Module Coverage"
         id: be_cov
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_test.outcome == 'success' && (steps.decide.outputs.backend == 'full' || steps.decide.outputs.coverage == 'true') }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.be_test.outcome == 'success' && (steps.decide.outputs.backend == 'full' || steps.decide.outputs.coverage == 'true') }}
         working-directory: backend
         run: |
           node -e '
@@ -444,7 +446,7 @@ jobs:
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
         id: be_e2e
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -459,7 +461,7 @@ jobs:
 
       - name: "Backend: Build Service"
         id: be_build
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ success() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
           npm run build
@@ -467,7 +469,7 @@ jobs:
 
       - name: "Backend: Real container start check (http & worker)"
         id: be_container
-        if: ${{ !cancelled() && steps.be_build.outcome == 'success' && steps.decide.outputs.container == 'true' }}
+        if: ${{ success() && steps.be_build.outcome == 'success' && steps.decide.outputs.container == 'true' }}
         run: |
           set -euo pipefail
           IMAGE_TAG="i2hub-backend-ci:${{ github.run_id }}"
@@ -561,7 +563,7 @@ jobs:
       # ---------------------------------------------------------------
       - name: "Frontend: Run Component Tests"
         id: fe_test
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
@@ -578,7 +580,7 @@ jobs:
       # deletes untracked files, so it lives in the Actions cache, keyed on
       # the lock file (new dependencies start a fresh cache).
       - name: "Frontend: Restore the build cache"
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         uses: actions/cache@v4
         with:
           path: frontend/web/.next/cache
@@ -588,7 +590,7 @@ jobs:
 
       - name: "Frontend: Build Next.js Application"
         id: fe_build
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ success() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           NEXT_TELEMETRY_DISABLED: 1
@@ -599,7 +601,7 @@ jobs:
       # ---------------------------------------------------------------
       - name: "Gateway: Run the gateway checks"
         id: gateway
-        if: ${{ !cancelled() && steps.decide.outputs.gateway == 'true' }}
+        if: ${{ success() && steps.decide.outputs.gateway == 'true' }}
         run: bash infra/gateway/test/check-gateway.sh
 
       # ---------------------------------------------------------------
