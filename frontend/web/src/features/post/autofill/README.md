@@ -6,7 +6,7 @@ Filling a post form from an uploaded document.
 
 | Name | What it is |
 |---|---|
-| `autofill.ts` | Exports `AutofillKind`, `AutofillField`, `PatentStatus`, `HUB_KEYS`, `HubKey`... |
+| `autofill.ts` | Exports `AutofillKind`, `AutofillField`, `IpProtectionCode`, `HUB_KEYS`, `HubKey`... |
 | `extract-document.ts` | Reads the text of a picked attachment in the browser, for auto-fill. |
 | `fields.ts` | Exports `fieldsForAutofill` |
 

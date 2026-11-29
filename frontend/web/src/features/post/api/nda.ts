@@ -2,8 +2,8 @@ import { ApiError, apiClient } from '@/shared/api-client/client';
 import { FEED_ROUTE, type NdaState } from '@/features/feed/api/feed';
 
 /**
- * NDA gating (objective #5). A post whose IP status is "Ready for patent"
- * or "Patented" keeps its body and files out of every feed response until
+ * NDA gating (objective #5). A project post whose Content access is
+ * "NDA required" keeps its body and files out of every feed response until
  * the reader signs the NDA and the post's owner approves it.
  *
  *   POST /api/feed/:postId/nda            sign (idempotent) -> { state }

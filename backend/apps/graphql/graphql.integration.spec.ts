@@ -171,7 +171,7 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
         title: `GQL NDA Post ${tag}`,
         body: `TopSecretBody_${tag}`,
         audience: 'public',
-        details: { ip: 'Ready for patent', githubRepoUrl: 'https://github.com/example/secret' },
+        details: { accessPolicy: 'NDA_REQUIRED', githubRepoUrl: 'https://github.com/example/secret' },
       } as any,
     });
     createdPostIds.push(ndaPost.id);

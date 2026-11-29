@@ -42,7 +42,7 @@ describe('Member sign-in form', () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(`/otp?identifier=${encodeURIComponent(EMAIL)}&from=login&remember=1`),
     );
-    expect(loginUser).toHaveBeenCalledWith({ identifier: EMAIL, password: PASSWORD });
+    expect(loginUser).toHaveBeenCalledWith({ identifier: EMAIL, password: PASSWORD, rememberMe: true });
   });
 
   it('sends a username as the identifier and carries the account email to the code screen', async () => {

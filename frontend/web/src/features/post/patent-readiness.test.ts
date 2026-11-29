@@ -63,7 +63,7 @@ describe('Patent readiness: the ten disclosure-form points', () => {
       [readinessAnswerKey('nature')]: 'yes',
       [readinessAnswerKey('field')]: ' PARTLY ',
       [readinessAnswerKey('priorArt')]: 'maybe',
-      ip: 'Ready for patent',
+      ipProtection: 'PATENT_PENDING',
     };
     expect(patentReadinessOf(values)).toEqual({ nature: 'yes', field: 'partly' });
   });

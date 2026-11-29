@@ -46,6 +46,7 @@ import {
   IP_CONSENT_TEXT,
   IP_CONSENT_VERSION,
   IP_INDEPENDENCE_NOTICE,
+  IP_SUGGESTS_NDA,
   isNdaGatedDetails,
   isPatented as recordIsPatented,
   PATENT_DETAIL_FIELDS,
@@ -70,7 +71,7 @@ import NotifyStudentsPanel, { notifyPayload, type NotifyChoice } from "@/feature
 import AudienceChoice, { type PostAudience } from "@/features/post/components/create/AudienceChoice";
 
 /** The Code & Document Hub inputs, in the order the form shows them. */
-const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [
+const HUB_LINKS: readonly { key: HubKey; label: string; placeholder: string }[] = [
   { key: "documentPdfUrl", label: "Research document (PDF link)", placeholder: "https://…/report.pdf" },
   { key: "githubRepoUrl", label: "GitHub repository", placeholder: "https://github.com/your-team/project" },
   { key: "googleDriveUrl", label: "Google Drive folder", placeholder: "https://drive.google.com/drive/folders/…" },
@@ -82,7 +83,6 @@ const HUB_LABEL: Record<HubKey, string> = {
   githubRepoUrl: "GitHub repository",
   googleDriveUrl: "Google Drive folder",
   demoVideoUrl: "Demo video",
-  patentStatus: "Patent status",
 };
 
 const isHttpUrl = (v: string) => /^https?:\/\/\S+$/i.test(v);
@@ -109,9 +109,10 @@ type DocNote =
  * No post inputs are shown here. Picking a pill selects the type and moves
  * straight to step 2.
  *
- * Step 2 (Form): a "← Back" header to change the type, then the shared Title,
- * the type's own fields (TypeFields), Description, attachments, tags and the
- * Save draft / Publish footer.
+ * Step 2 (Details): a "← Back" header to change the type, then all fields for
+ * the post in one clean, non-congested view (title, type fields, description,
+ * tags, optional collapsible media/hub sections, and conditional patent/NDA
+ * agreement only when applicable).
  *
  * The pills come from the PST-02 catalog (never a second hardcoded list).
  * Drafts and publishing talk to the real PST-05 routes — create, edit with the
@@ -127,7 +128,7 @@ type DocNote =
 
 const TITLE_MAX = 120;
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2;
 
 /**
  * The balance as a number, or null when it is not known. The pre-flight
@@ -207,15 +208,53 @@ function CreditNote({ outOfCredits }: { outOfCredits: boolean }) {
 }
 
 /** One colour per post domain, matching the home page tiles. */
-const DOMAIN_TONE: Record<string, { box: string; ring: string; icon: string }> = {
-  academic_research: { box: "bg-indigo-50 text-indigo-700", ring: "border-indigo-500", icon: ICON.academic },
-  ventures_innovation: { box: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500", icon: ICON.bulb },
-  talent_opportunities: { box: "bg-amber-50 text-amber-700", ring: "border-amber-500", icon: ICON.briefcase },
-  ecosystem_enablement: { box: "bg-violet-50 text-violet-700", ring: "border-violet-500", icon: ICON.network },
+const DOMAIN_TONE: Record<
+  string,
+  { box: string; iconWrap: string; pillIcon: string; pillHover: string; ring: string; icon: string }
+> = {
+  academic_research: {
+    box: "border border-indigo-200 bg-indigo-100/85 text-indigo-950",
+    iconWrap: "bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-700/20",
+    pillIcon: "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/80 group-hover:bg-indigo-600 group-hover:text-white group-hover:ring-indigo-600",
+    pillHover: "hover:border-indigo-400 hover:bg-indigo-50/70 hover:text-indigo-950",
+    ring: "border-indigo-500",
+    icon: ICON.academic,
+  },
+  ventures_innovation: {
+    box: "border border-emerald-200 bg-emerald-100/85 text-emerald-950",
+    iconWrap: "bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-700/20",
+    pillIcon: "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/80 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-600",
+    pillHover: "hover:border-emerald-400 hover:bg-emerald-50/70 hover:text-emerald-950",
+    ring: "border-emerald-500",
+    icon: ICON.bulb,
+  },
+  talent_opportunities: {
+    box: "border border-amber-200 bg-amber-100/90 text-amber-950",
+    iconWrap: "bg-amber-500 text-white shadow-sm ring-1 ring-amber-600/20",
+    pillIcon: "bg-amber-50 text-amber-600 ring-1 ring-amber-200/80 group-hover:bg-amber-500 group-hover:text-white group-hover:ring-amber-500",
+    pillHover: "hover:border-amber-400 hover:bg-amber-50/70 hover:text-amber-950",
+    ring: "border-amber-500",
+    icon: ICON.briefcase,
+  },
+  ecosystem_enablement: {
+    box: "border border-violet-200 bg-violet-100/85 text-violet-950",
+    iconWrap: "bg-violet-600 text-white shadow-sm ring-1 ring-violet-700/20",
+    pillIcon: "bg-violet-50 text-violet-600 ring-1 ring-violet-200/80 group-hover:bg-violet-600 group-hover:text-white group-hover:ring-violet-600",
+    pillHover: "hover:border-violet-400 hover:bg-violet-50/70 hover:text-violet-950",
+    ring: "border-violet-500",
+    icon: ICON.network,
+  },
 };
 
 /** A domain the tone table does not know still renders, in neutral slate. */
-const FALLBACK_TONE = { box: "bg-slate-50 text-slate-700", ring: "border-slate-500", icon: ICON.network };
+const FALLBACK_TONE = {
+  box: "border border-slate-200 bg-slate-100 text-slate-900",
+  iconWrap: "bg-slate-700 text-white shadow-sm",
+  pillIcon: "bg-slate-100 text-slate-600 ring-1 ring-slate-200 group-hover:bg-slate-700 group-hover:text-white",
+  pillHover: "hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900",
+  ring: "border-slate-500",
+  icon: ICON.network,
+};
 
 function toneFor(domainId: string | undefined) {
   return (domainId && DOMAIN_TONE[domainId]) || FALLBACK_TONE;
@@ -285,6 +324,8 @@ function CreatePostForm() {
   const [readinessErr, setReadinessErr] = useState<string | null>(null);
   // The owner consent box of an NDA-gated post, when Publish found it unticked.
   const [consentErr, setConsentErr] = useState<string | null>(null);
+  const [imagesOpen, setImagesOpen] = useState(false);
+  const [hubOpen, setHubOpen] = useState(false);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
   const editMode = Boolean(draftParam);
@@ -467,26 +508,7 @@ function CreatePostForm() {
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
   const formCfg = formForType(typeId);
-  // Slide 2 holds the basics up to Project status; slide 3 starts at IP status.
-  // Types without an IP field put required fields first so step 2 holds all
-  // required fields that fit, and optional fields move to step 3.
-  const ipIndex = formCfg.fields.findIndex((f) => f.key === "ip");
-  const requiredFields = formCfg.fields.filter((f) => f.required);
-  const optionalFields = formCfg.fields.filter((f) => !f.required);
-  const allRequired = requiredFields.length === formCfg.fields.length;
-  const orderedFields =
-    ipIndex >= 0 || allRequired
-      ? formCfg.fields
-      : [...requiredFields, ...optionalFields];
-  const midpoint = Math.ceil(orderedFields.length / 2);
-  const splitIndex =
-    ipIndex >= 0
-      ? ipIndex
-      : allRequired
-        ? midpoint
-        : Math.min(6, Math.max(midpoint, requiredFields.length), Math.max(1, orderedFields.length - 1));
-  const basicFields = orderedFields.slice(0, splitIndex);
-  const detailFields = orderedFields.slice(splitIndex);
+  const orderedFields = formCfg.fields;
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
   const body = values.body ?? "";
@@ -508,17 +530,20 @@ function CreatePostForm() {
   const showPatent = category === "research" || category === "venture";
   // When the chosen IP status is "Patented", collect the structured patent
   // record (application number, grant date, title, patent number, status).
-  // Phase 1c: also honour the new ipProtection field (backward compatible).
-  const patented = recordIsPatented(values) || (values.ipProtection ?? '').trim() === 'PATENTED';
-  // "Ready for patent" asks the ten disclosure points before the post goes
-  // out; the answers are scored and can advise an open-source post instead.
-  const readyForPatent = showPatent && ((values.ip ?? "").trim() === "Ready for patent" || (values.ipProtection ?? "").trim() === 'PATENT_PENDING');
+  // IP protection "Patented" collects the structured patent record.
+  const patented = recordIsPatented(values);
+  // "Patent pending" asks the ten disclosure points before the post goes out;
+  // the answers are scored and can advise an open-source post instead.
+  const readyForPatent = showPatent && (values.ipProtection ?? "").trim() === "PATENT_PENDING";
   const readiness = patentReadinessOf(values);
   const readinessScore = scorePatentReadiness(readiness);
-  // Ready for patent or Patented puts the post behind the NDA, and its owner
+  // Content access "NDA required" puts the post behind the NDA, and its owner
   // must confirm ownership and consent to publishing before it goes out (the
   // server refuses it otherwise). A draft can be saved unticked.
-  const ndaGated = showPatent && isNdaGatedDetails(values);
+  const ndaGated =
+    showPatent &&
+    Boolean((values.accessPolicy ?? "").trim()) &&
+    isNdaGatedDetails(values);
   const ipConsent = values[IP_CONSENT_KEY] === IP_CONSENT_VERSION;
 
   /** The consent box, when publishing (or saving a live) gated post without it. */
@@ -530,10 +555,19 @@ function CreatePostForm() {
   }
 
   function setValue(key: string, value: string) {
-    setValuesByType((previous) => ({
-      ...previous,
-      [typeId]: { ...previous[typeId], [key]: value },
-    }));
+    setValuesByType((previous) => {
+      const current = previous[typeId] ?? {};
+      const next = { ...current, [key]: value };
+      // Patent pending, Patented and Trade secret usually go behind an NDA:
+      // suggest it when access has not been chosen yet. The author can still
+      // pick Public; nothing is forced.
+      if (key === "ipProtection" && IP_SUGGESTS_NDA.has(value) && !(current.accessPolicy ?? "").trim()) {
+        next.accessPolicy = "NDA_REQUIRED";
+      } else if (key === "ipProtection" && !IP_SUGGESTS_NDA.has(value) && current.accessPolicy === "NDA_REQUIRED") {
+        next.accessPolicy = "PUBLIC";
+      }
+      return { ...previous, [typeId]: next };
+    });
     setDetailErrs((previous) => {
       if (!previous[key]) return previous;
       const rest = { ...previous };
@@ -543,7 +577,7 @@ function CreatePostForm() {
     // Editing the type's own long-form field also resolves the shared
     // description rule, so its stale message disappears as soon as they type.
     if (bodyField && key === bodyField) clearField("description");
-    if (key === "ip" || key.startsWith("patentReadiness.")) setReadinessErr(null);
+    if (key === "ipProtection" || key.startsWith("patentReadiness.")) setReadinessErr(null);
   }
 
   function clearField(field: ComposerField) {
@@ -592,10 +626,7 @@ function CreatePostForm() {
     offer("title", formCfg.titleLabel || "Title", found.title);
     for (const field of fields) offer(field.key, field.label, found.fields[field.key]);
     offer("body", "Description", found.body);
-    for (const key of HUB_KEYS) {
-      if (key === "patentStatus" && !showPatent) continue;
-      offer(key, HUB_LABEL[key], found.hub[key]);
-    }
+    for (const key of HUB_KEYS) offer(key, HUB_LABEL[key], found.hub[key]);
     const foundTags = found.tags.join(", ");
     const fillTags = foundTags !== "" && tags.trim() === "";
     if (fillTags) filled.push("Tags");
@@ -681,7 +712,7 @@ function CreatePostForm() {
     router.push(fallback);
   }
 
-  /** Walk back through the wizard; everything typed is kept per type. */
+  /** Walk back to step 1 (or leave editor in edit mode); everything typed is kept per type. */
   function goBack() {
     if (saving || publishing) return;
     if (editMode && step === 2) {
@@ -689,21 +720,13 @@ function CreatePostForm() {
       return;
     }
     setError(null);
-    setStep((s) => (s === 3 ? 2 : 1));
-  }
-
-  /** Slide 2 → slide 3: from IP status onwards. */
-  function goNext() {
-    if (saving || publishing) return;
-    setError(null);
-    setStep(3);
+    setStep(1);
   }
 
   /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
   function detailsFor(): Record<string, string> {
     const hub: Record<string, string> = {};
     for (const key of HUB_KEYS) {
-      if (key === "patentStatus" && !showPatent) continue;
       const v = (values[key] ?? "").trim();
       if (v) hub[key] = v;
     }
@@ -812,10 +835,7 @@ function CreatePostForm() {
     if (missingKeys.length === 0) return;
     const orderedKeys = orderedFields.map((f) => f.key);
     const firstKey = orderedKeys.find((k) => missingKeys.includes(k)) ?? missingKeys[0];
-    const inStep3 = detailFields.some((f) => f.key === firstKey);
-    const inStep2 = basicFields.some((f) => f.key === firstKey);
-    if (inStep3) setStep(3);
-    else if (inStep2) setStep(2);
+    setStep(2);
     setTimeout(() => {
       const el =
         document.getElementById(`detail-${firstKey}`) ??
@@ -969,13 +989,16 @@ function CreatePostForm() {
     }
   }
 
-  // The title is milestone-2's own input: same compact sizing, plain white,
-  // while their extra fields below sit on slate-50.
+  // Unified form input styling matching TypeFields for a minimal, cohesive Step 2.
   const titleInput =
-    "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-muted focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
-  const labelCls = "block text-xs font-bold uppercase text-slate-500";
+    "w-full rounded-xl border border-slate-300/80 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15";
+  const labelCls = "block text-[13px] font-semibold text-ink";
   const selectedTone = toneFor(selectedType?.domain);
   const notifyChoice: NotifyChoice = { enabled: notifyOn ?? typeId === "announcement", types: notifyTypes };
+  const filledHubCount = HUB_KEYS.filter((k) => Boolean((values[k] ?? "").trim())).length;
+  const hasHubErr = HUB_KEYS.some((k) => Boolean(hubErrs[k]));
+  const showHubBody = hubOpen || hasHubErr || filledHubCount > 0;
+  const showImagesBody = imagesOpen || uploadedImages.length > 0;
 
   return (
     <AppShell
@@ -1050,13 +1073,21 @@ function CreatePostForm() {
           >
           {step === 1 ? (
             /* ---------- Step 1: Selection — no post inputs here ---------- */
-            <section aria-labelledby="post-type-heading" className="space-y-3">
-              <p className="text-xs leading-relaxed text-slate-500">
-                Step 1 of 3 · Pick a post type.
-              </p>
-              <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
-                Post type
-              </h2>
+            <section aria-labelledby="post-type-heading" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Post type
+                  </h2>
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Step 1 of 2 · Pick a post type.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF9933]" aria-hidden="true" />
+                  Step 1 of 2
+                </span>
+              </div>
 
               {error ? (
                 <p role="alert" className="text-sm font-medium text-rose-600">
@@ -1090,11 +1121,16 @@ function CreatePostForm() {
                         key={d.id}
                         role="group"
                         aria-labelledby={`domain-${d.id}`}
-                        className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-card sm:flex-row sm:items-stretch"
+                        className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-all duration-150 hover:border-slate-300 hover:shadow-md sm:flex-row sm:items-stretch"
                       >
-                        <div className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-3.5 sm:w-52 ${tone.box}`}>
-                          <Glyph d={tone.icon} className="h-7 w-7 shrink-0" />
-                          <h3 id={`domain-${d.id}`} className="text-sm font-extrabold leading-5">
+                        <div className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-3.5 sm:w-56 ${tone.box}`}>
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.iconWrap}`}
+                          >
+                            <Glyph d={tone.icon} className="h-5 w-5" />
+                          </span>
+                          <h3 id={`domain-${d.id}`} className="font-heading text-sm font-bold leading-5">
                             {d.label}
                           </h3>
                         </div>
@@ -1107,14 +1143,23 @@ function CreatePostForm() {
                                 type="button"
                                 aria-pressed={selected}
                                 onClick={() => chooseType(t.id)}
-                                className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
+                                className={`group inline-flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
                                   selected
-                                    ? "border-slate-900 bg-slate-900 text-white"
-                                    : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"
+                                    ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                                    : `border-slate-200 bg-white text-slate-800 shadow-xs ${tone.pillHover}`
                                 }`}
                               >
-                                <Icon name={iconForType(t.id)} className="h-4 w-4 shrink-0" />
-                                {t.label}
+                                <span
+                                  aria-hidden="true"
+                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                                    selected
+                                      ? "bg-white/15 text-white"
+                                      : tone.pillIcon
+                                  }`}
+                                >
+                                  <Icon name={iconForType(t.id)} className="h-3.5 w-3.5" />
+                                </span>
+                                <span>{t.label}</span>
                               </button>
                             );
                           })}
@@ -1133,22 +1178,36 @@ function CreatePostForm() {
             </section>
           ) : null}
 
-          {/* ---------- Step 2: Form fields ----------
+          {/* ---------- Step 2: All post details in one minimal, structured view ----------
               Kept mounted (only hidden) while on step 1, so files already
               picked in the uploader and typed tags survive a trip back. */}
           <div className={step === 1 ? "hidden" : "space-y-4"}>
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={goBack}
-                aria-disabled={saving || publishing}
-                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-              >
-                <span aria-hidden="true">←</span> Back
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={goBack}
+                  aria-disabled={saving || publishing}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                >
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M19 12H5M12 19l-7-7 7-7" />
+                  </svg>
+                  <span>Back</span>
+                </button>
+                <span className="text-xs font-medium text-slate-500">
+                  {loadingDraft
+                    ? "Opening draft…"
+                    : draft
+                      ? editingPublished
+                        ? "Editing published post. Changes go live when you save."
+                        : "Editing draft."
+                      : "Step 2 of 2 · Post details"}
+                </span>
+              </div>
               {selectedType ? (
-                <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold ${selectedTone.box}`}>
-                  <Icon name={iconForType(selectedType.id)} className="h-4 w-4 shrink-0" />
+                <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${selectedTone.box}`}>
+                  <Icon name={iconForType(selectedType.id)} className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{selectedType.label}</span>
                 </span>
               ) : null}
@@ -1159,7 +1218,7 @@ function CreatePostForm() {
             ) : null}
 
             {typeId === "announcement" ? (
-              <div role="note" className="flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-xs text-violet-900">
+              <div role="note" className="flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-xs text-violet-900">
                 <Icon name="megaphone" className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
                   <span className="font-bold">Official communication from your institution.</span> It shows in the feed
@@ -1169,104 +1228,74 @@ function CreatePostForm() {
               </div>
             ) : null}
 
-            <p className="text-xs leading-relaxed text-slate-500">
-              {loadingDraft
-                ? "Opening draft…"
-                : draft
-                  ? editingPublished
-                    ? "Editing published post. Changes go live when you save."
-                    : "Editing draft."
-                  : step === 2
-                    ? "Step 2 of 3 · Add the basics."
-                    : "Step 3 of 3 · Finish the details."}
-            </p>
-
-            {/* The uploader sits in the form card header, beside the type title. */}
-            {step === 2 && docNote ? (
-                <div
-                  role="status"
-                  className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-                    docNote.kind === "filled"
-                      ? "border-indigo-100 bg-indigo-50 text-indigo-800"
-                      : "border-slate-200 bg-slate-50 text-slate-600"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="min-w-0">
-                      {docNote.kind === "filled" ? (
-                        <>
-                          <strong className="font-bold">Filled from {docNote.fileName}:</strong> {docNote.filled.join(", ")}. Check them below.
-                        </>
-                      ) : (
-                        <>Nothing to fill from {docNote.fileName}.</>
-                      )}
-                    </p>
-                    <span className="flex shrink-0 items-center gap-1">
-                      {docNote.kind === "filled" ? (
-                        <button
-                          type="button"
-                          onClick={undoAutofill}
-                          className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-indigo-200 bg-white px-2.5 font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                        >
-                          Undo
-                        </button>
-                      ) : null}
+            {docNote ? (
+              <div
+                role="status"
+                className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                  docNote.kind === "filled"
+                    ? "border-indigo-100 bg-indigo-50 text-indigo-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0">
+                    {docNote.kind === "filled" ? (
+                      <>
+                        <strong className="font-bold">Filled from {docNote.fileName}:</strong> {docNote.filled.join(", ")}. Check them below.
+                      </>
+                    ) : (
+                      <>Nothing to fill from {docNote.fileName}.</>
+                    )}
+                  </p>
+                  <span className="flex shrink-0 items-center gap-1">
+                    {docNote.kind === "filled" ? (
                       <button
                         type="button"
-                        onClick={() => setDocNote(null)}
-                        className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg px-2 font-semibold text-slate-500 hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                        onClick={undoAutofill}
+                        className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-indigo-200 bg-white px-2.5 font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                       >
-                        Dismiss
+                        Undo
                       </button>
-                    </span>
-                  </div>
-                  {docNote.kept.length > 0 ? (
-                    <p className="mt-1 text-xs text-slate-500">
-                      Kept:{docNote.kept.join(", ")}.
-                    </p>
-                  ) : null}
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setDocNote(null)}
+                      className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg px-2 font-semibold text-slate-500 hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                    >
+                      Dismiss
+                    </button>
+                  </span>
                 </div>
-              ) : null}
+                {docNote.kept.length > 0 ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Kept: {docNote.kept.join(", ")}.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
-            {/* The selected type's fields, rendered by the one schema renderer:
-                the slide's fields, with the title on slide 2. */}
+            {/* Primary unified form card: Title, all type-specific fields, Description, and Tags. */}
             {selectedType ? (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+              <div className="space-y-5 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
                 <TypeFields
                   typeId={typeId}
                   values={values}
                   errors={detailErrs}
                   onChange={setValue}
-                  fields={step === 2 ? basicFields : detailFields}
-                  headerSlot={
-                    <div className="flex flex-col gap-2">
-                      <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} onAttachmentsChange={handleAttachmentsChange} compact />
-                      {uploadedImages.length > 0 ? (
-                        <label className="text-xs font-semibold text-slate-600">
-                          Public preview image (visible to everyone)
-                          <select
-                            value={publicPreviewId}
-                            onChange={(e) => setPublicPreviewId(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
-                          >
-                            <option value="">None</option>
-                            {uploadedImages.map((img) => (
-                              <option key={img.id} value={img.id}>{img.fileName}</option>
-                            ))}
-                          </select>
-                          <span className="mt-1 block text-xs text-slate-500">
-                            This image will be visible to everyone, even if the post requires an NDA.
-                          </span>
-                        </label>
-                      ) : null}
-                    </div>
-                  }
+                  fields={orderedFields}
                   titleSlot={
-                    step === 2 ? (
                     <div>
-                      <label htmlFor="post-title" className={labelCls}>
-                        {formCfg.titleLabel}
-                      </label>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-baseline gap-1">
+                          <label htmlFor="post-title" className={labelCls}>
+                            {formCfg.titleLabel}
+                          </label>
+                          <span aria-hidden="true" className="text-xs font-bold text-rose-600">*</span>
+                        </div>
+                        <span className="text-[11px] tabular-nums text-slate-400">
+                          {title.length}/{TITLE_MAX}
+                        </span>
+                      </div>
                       <input
                         id="post-title"
                         type="text"
@@ -1279,19 +1308,69 @@ function CreatePostForm() {
                           setValue("title", e.target.value);
                           clearField("title");
                         }}
-                        className={`mt-1 ${titleInput}`}
+                        className={`mt-1.5 ${titleInput}`}
                       />
                       {fieldErrors.title ? (
-                        <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
+                        <p id="title-error" className="mt-1.5 text-xs font-medium text-rose-600">
                           {fieldErrors.title}
                         </p>
                       ) : null}
                     </div>
-                    ) : undefined
                   }
                 />
+
+                {/* Description */}
+                <div className="border-t border-slate-100 pt-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label htmlFor="post-body" className={labelCls}>
+                      Description
+                    </label>
+                    <span className="text-[11px] tabular-nums text-slate-400">{body.length}/5000</span>
+                  </div>
+                  <textarea
+                    id="post-body"
+                    rows={3}
+                    value={body}
+                    maxLength={5000}
+                    placeholder="What is this post about?"
+                    aria-invalid={fieldErrors.description ? true : undefined}
+                    aria-describedby={fieldErrors.description ? "description-error" : undefined}
+                    onChange={(e) => {
+                      setValue("body", e.target.value);
+                      clearField("description");
+                    }}
+                    className={`mt-1.5 resize-none ${titleInput}`}
+                  />
+                  {fieldErrors.description ? (
+                    <p id="description-error" className="mt-1.5 text-xs font-medium text-rose-600">
+                      {fieldErrors.description}
+                    </p>
+                  ) : null}
+                  {bodyFieldLabel ? (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Or leave blank — your {bodyFieldLabel} above becomes the description.
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* Tags */}
+                <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 focus-within:border-primary focus-within:bg-white focus-within:ring-4 focus-within:ring-primary/15">
+                  <label htmlFor="post-tags" className="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500">
+                    Tags
+                  </label>
+                  <input
+                    id="post-tags"
+                    value={tags}
+                    onChange={(e) => {
+                      setTags(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="robotics, iot, agriculture"
+                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink outline-none placeholder:text-muted focus:ring-0"
+                  />
+                </div>
               </div>
-            ) : step === 2 ? (
+            ) : (
               loadingDraft || catalogState.status === "loading" ? (
                 <PostFormSkeleton />
               ) : (
@@ -1299,24 +1378,80 @@ function CreatePostForm() {
                   This post type is not available. Go back and choose another one.
                 </p>
               )
+            )}
+
+            {/* Structured patent record — only for an already-patented post in an NDA-eligible category. */}
+            {selectedType && showPatent && patented ? (
+              <section aria-labelledby="patent-heading" className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+                <div>
+                  <h2 id="patent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                    Patent record
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add the details from your patent.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {PATENT_DETAIL_FIELDS.map((field) => (
+                    <div key={field.key} className={field.wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+                      <label htmlFor={`patent-${field.key}`} className={labelCls}>
+                        {field.label}{field.required ? " *" : ""}
+                      </label>
+                      {field.kind === "select" ? (
+                        <select
+                          id={`patent-${field.key}`}
+                          value={values[field.key] ?? ""}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setDetailErrs((previous) => {
+                              if (!previous[field.key]) return previous;
+                              const next = { ...previous };
+                              delete next[field.key];
+                              return next;
+                            });
+                          }}
+                          aria-invalid={detailErrs[field.key] ? true : undefined}
+                          className={`mt-1.5 ${titleInput}`}
+                        >
+                          <option value="">Select…</option>
+                          {(field.options as readonly string[] | undefined)?.map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id={`patent-${field.key}`}
+                          type={field.kind === "date" ? "date" : "text"}
+                          value={values[field.key] ?? ""}
+                          maxLength={200}
+                          placeholder={field.placeholder}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setDetailErrs((previous) => {
+                              if (!previous[field.key]) return previous;
+                              const next = { ...previous };
+                              delete next[field.key];
+                              return next;
+                            });
+                          }}
+                          aria-invalid={detailErrs[field.key] ? true : undefined}
+                          className={`mt-1.5 ${titleInput}`}
+                        />
+                      )}
+                      {detailErrs[field.key] ? (
+                        <p className="mt-1 text-xs font-medium text-rose-600">{detailErrs[field.key]}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
             ) : null}
 
-            {/* Patent readiness - the ten points of the invention disclosure
-                form, asked the moment "Ready for patent" is chosen. The live
-                score advises open source when almost nothing can be answered. */}
-            {/* The post's pictures: up to 5, in order, with captions and alt text.
-                Uploaded as pictures, so the server re-encodes them and removes
-                location data (unlike an image attached as a file). */}
-            {step === 3 ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-                <PostImagesUploader postId={draft?.id ?? null} />
-              </div>
-            ) : null}
-
-            {step === 3 && selectedType && readyForPatent ? (
+            {/* Patent readiness — only when "Patent pending" is chosen on a research/venture post. */}
+            {selectedType && readyForPatent ? (
               <section
                 aria-labelledby="readiness-heading"
-                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card"
+                className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -1430,7 +1565,7 @@ function CreatePostForm() {
                     {readinessScore.verdict === "low" ? (
                       <button
                         type="button"
-                        onClick={() => setValue("ip", "Open source")}
+                        onClick={() => setValue("ipProtection", "OPEN_SOURCE")}
                         className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                       >
                         Switch to Open source
@@ -1445,160 +1580,156 @@ function CreatePostForm() {
               </section>
             ) : null}
 
-            {/* The Description: an attachment can fill it (sectioned for this
-                type's domain), and it stays fully editable. */}
-            {step === 3 && selectedType ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Description
-                </label>
-                <textarea
-                  id="post-body"
-                  rows={3}
-                  value={body}
-                  maxLength={5000}
-                  placeholder="What is this post about?"
-                  aria-invalid={fieldErrors.description ? true : undefined}
-                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
-                  onChange={(e) => {
-                    setValue("body", e.target.value);
-                    clearField("description");
-                  }}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] leading-5 text-slate-900 placeholder:text-muted focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                />
-                {fieldErrors.description ? (
-                  <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
-                    {fieldErrors.description}
-                  </p>
-                ) : null}
-
-                {bodyFieldLabel ? (
-                  <p className="mt-1 text-xs text-slate-500">
-                    Or leave blank — your {bodyFieldLabel} above becomes the description.
-                  </p>
-                ) : null}
-                <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
-              </div>
-            ) : null}
-
-            {/* Code & Document Hub: what the post's hub tab shows. Its links
-                land in `details`. */}
-            {step === 3 && selectedType ? (
-              <section aria-labelledby="hub-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+            {/* Attachments, Images & Code/Document Hub — placed below the main fields for a clean top-to-bottom flow. */}
+            <section aria-label="Attachments and media" className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Code &amp; Document Hub
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">Optional links for your hub.</p>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {HUB_LINKS.map(({ key, label, placeholder }) => (
-                    <div key={key} className="min-w-0">
-                      <label htmlFor={`hub-${key}`} className={labelCls}>
-                        {label}
-                      </label>
-                      <input
-                        id={`hub-${key}`}
-                        type="url"
-                        inputMode="url"
-                        value={values[key] ?? ""}
-                        maxLength={500}
-                        placeholder={placeholder}
-                        aria-invalid={hubErrs[key] ? true : undefined}
-                        aria-describedby={hubErrs[key] ? `hub-${key}-error` : undefined}
-                        onChange={(e) => {
-                          setValue(key, e.target.value);
-                          setError(null);
-                          setHubErrs((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous));
-                        }}
-                        className={`mt-1 ${titleInput}`}
-                      />
-                      {hubErrs[key] ? (
-                        <p id={`hub-${key}-error`} className="mt-1 text-xs font-medium text-rose-600">
-                          {hubErrs[key]}
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
-            {/* Structured patent record — only for an already-patented post in
-                an NDA-eligible category. These details are public record; the
-                technical body and files stay behind the NDA gate. */}
-            {step === 3 && selectedType && showPatent && patented ? (
-              <section aria-labelledby="patent-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-                <div>
-                  <h2 id="patent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Patent record
+                  <h2 className="font-heading text-xs font-bold uppercase tracking-wide text-slate-700">
+                    Attachments &amp; Media
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Add the details from your patent.
+                    Upload supporting documents (PDF/DOCX can also auto-fill fields above), images, or external links.
                   </p>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {PATENT_DETAIL_FIELDS.map((field) => (
-                    <div key={field.key} className={field.wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
-                      <label htmlFor={`patent-${field.key}`} className={labelCls}>
-                        {field.label}{field.required ? " *" : ""}
-                      </label>
-                      {field.kind === "select" ? (
-                        <select
-                          id={`patent-${field.key}`}
-                          value={values[field.key] ?? ""}
-                          onChange={(e) => {
-                            setValue(field.key, e.target.value);
-                            setDetailErrs((previous) => {
-                              if (!previous[field.key]) return previous;
-                              const next = { ...previous };
-                              delete next[field.key];
-                              return next;
-                            });
-                          }}
-                          aria-invalid={detailErrs[field.key] ? true : undefined}
-                          className={`mt-1 ${titleInput}`}
-                        >
-                          <option value="">Select…</option>
-                          {(field.options as readonly string[] | undefined)?.map((option) => (
-                            <option key={option} value={option}>{option}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`patent-${field.key}`}
-                          type={field.kind === "date" ? "date" : "text"}
-                          value={values[field.key] ?? ""}
-                          maxLength={200}
-                          placeholder={field.placeholder}
-                          onChange={(e) => {
-                            setValue(field.key, e.target.value);
-                            setDetailErrs((previous) => {
-                              if (!previous[field.key]) return previous;
-                              const next = { ...previous };
-                              delete next[field.key];
-                              return next;
-                            });
-                          }}
-                          aria-invalid={detailErrs[field.key] ? true : undefined}
-                          className={`mt-1 ${titleInput}`}
-                        />
-                      )}
-                      {detailErrs[field.key] ? (
-                        <p className="mt-1 text-xs font-medium text-rose-600">{detailErrs[field.key]}</p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
+                <AttachmentUploader
+                  postId={draft?.id ?? null}
+                  onDocumentText={handleDocumentText}
+                  onAttachmentsChange={handleAttachmentsChange}
+                  compact
+                />
+              </div>
 
-            {/* Terms for an NDA-gated post (Ready for patent or Patented): the
-                owner confirms ownership and consents to publishing, and sees
-                that the platform is not the patent office. Publish needs the tick. */}
-            {step === 3 && selectedType && ndaGated ? (
-              <section aria-labelledby="ip-consent-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-                <h2 id="ip-consent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+              {uploadedImages.length > 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Public preview image (visible to everyone)
+                    <select
+                      value={publicPreviewId}
+                      onChange={(e) => setPublicPreviewId(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800"
+                    >
+                      <option value="">None</option>
+                      {uploadedImages.map((img) => (
+                        <option key={img.id} value={img.id}>{img.fileName}</option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-[11px] text-slate-500">
+                      Visible to everyone, even when the post requires an NDA.
+                    </span>
+                  </label>
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className={`rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-slate-300 hover:bg-white ${showImagesBody ? "sm:col-span-2 bg-white" : ""}`}>
+                  <button
+                    type="button"
+                    aria-expanded={showImagesBody}
+                    onClick={() => setImagesOpen((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/80">
+                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="3" width="18" height="18" rx="2" />
+                          <circle cx="9" cy="9" r="2" />
+                          <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+                        </svg>
+                      </span>
+                      <span>
+                        <span className="block text-xs font-bold text-slate-800">Images (optional)</span>
+                        <span className="block text-[11px] text-slate-500">Add up to 5 photos or diagrams</span>
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {uploadedImages.length > 0 ? (
+                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                          {uploadedImages.length}
+                        </span>
+                      ) : null}
+                      <span aria-hidden="true" className="text-xs font-bold text-slate-500">
+                        {showImagesBody ? "−" : "+"}
+                      </span>
+                    </span>
+                  </button>
+                  <div className={showImagesBody ? "mt-3.5 border-t border-slate-100 pt-3.5" : "hidden"}>
+                    <PostImagesUploader postId={draft?.id ?? null} />
+                  </div>
+                </div>
+
+                {selectedType ? (
+                  <section
+                    aria-labelledby="hub-heading"
+                    className={`rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-slate-300 hover:bg-white ${showHubBody ? "sm:col-span-2 bg-white" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={showHubBody}
+                      onClick={() => setHubOpen((v) => !v)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-200/80">
+                          <Icon name="codeXml" className="h-4 w-4" />
+                        </span>
+                        <span>
+                          <h2 id="hub-heading" className="font-heading text-xs font-bold text-slate-800">
+                            Code &amp; Document Hub (optional)
+                          </h2>
+                          <span className="block text-[11px] text-slate-500">PDF report, GitHub, Drive or demo video</span>
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {filledHubCount > 0 ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            {filledHubCount}
+                          </span>
+                        ) : null}
+                        <span aria-hidden="true" className="text-xs font-bold text-slate-500">
+                          {showHubBody ? "−" : "+"}
+                        </span>
+                      </span>
+                    </button>
+                    <div className={showHubBody ? "mt-3.5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 sm:grid-cols-2" : "hidden"}>
+                      {HUB_LINKS.map(({ key, label, placeholder }) => (
+                        <div key={key} className="min-w-0">
+                          <label htmlFor={`hub-${key}`} className={labelCls}>
+                            {label}
+                          </label>
+                          <input
+                            id={`hub-${key}`}
+                            type="url"
+                            inputMode="url"
+                            value={values[key] ?? ""}
+                            maxLength={500}
+                            placeholder={placeholder}
+                            aria-invalid={hubErrs[key] ? true : undefined}
+                            aria-describedby={hubErrs[key] ? `hub-${key}-error` : undefined}
+                            onChange={(e) => {
+                              setValue(key, e.target.value);
+                              setError(null);
+                              setHubErrs((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous));
+                            }}
+                            className={`mt-1.5 ${titleInput}`}
+                          />
+                          {hubErrs[key] ? (
+                            <p id={`hub-${key}-error`} className="mt-1 text-xs font-medium text-rose-600">
+                              {hubErrs[key]}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            </section>
+
+            {/* Terms for an NDA-gated post ONLY (applicable research/venture posts with NDA access):
+                the owner confirms ownership and consents to publishing. */}
+            {selectedType && ndaGated ? (
+              <section aria-labelledby="ip-consent-heading" className="space-y-3 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5 shadow-sm">
+                <h2 id="ip-consent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-700">
                   Terms and conditions
                 </h2>
                 <label htmlFor="ip-consent" className="flex cursor-pointer items-start gap-3">
@@ -1623,31 +1754,11 @@ function CreatePostForm() {
                 {consentErr ? (
                   <p id="ip-consent-error" className="text-xs font-medium text-rose-600">{consentErr}</p>
                 ) : null}
-                <p id="ip-notice" className="flex gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+                <p id="ip-notice" className="flex gap-2 rounded-xl bg-white/80 px-3 py-2 text-xs leading-5 text-slate-600 ring-1 ring-slate-200/70">
                   <Glyph d={ICON.shield} className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
                   <span>{IP_INDEPENDENCE_NOTICE}</span>
                 </p>
               </section>
-            ) : null}
-
-            {/* Milestone-2's Tags box. PST-05 has no tags column, so the tags
-                ride inside the draft's `details`. */}
-            {step === 3 ? (
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-              <label htmlFor="post-tags" className="shrink-0 text-xs font-bold uppercase text-slate-500">
-                Tags
-              </label>
-              <input
-                id="post-tags"
-                value={tags}
-                onChange={(e) => {
-                  setTags(e.target.value);
-                  setError(null);
-                }}
-                placeholder="robotics, iot, agriculture"
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-muted focus:ring-0"
-              />
-            </div>
             ) : null}
           </div>
 
@@ -1682,37 +1793,31 @@ function CreatePostForm() {
                     ? "Saving sends your changes straight to the live post. No credit is spent."
                     : publishReason}
                 </p>
-                <div className="flex shrink-0 items-center gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
-                  {step === 2 ? (
-                    <button
-                      type="button"
-                      id="next-button"
-                      onClick={goNext}
-                      className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
-                    >
-                      Next →
-                    </button>
-                  ) : null}
+                <div className="flex shrink-0 items-center gap-2.5 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
+                  <button
+                    type="button"
+                    aria-disabled={saving || publishing}
+                    onClick={submit}
+                    className={
+                      editingPublished
+                        ? "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF9933] via-amber-500 to-amber-600 px-6 text-sm font-bold text-white shadow-md shadow-amber-500/25 transition-all hover:brightness-105 hover:shadow-lg hover:shadow-amber-500/30 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                        : "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 shadow-xs transition-all hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                    }
+                  >
+                    {saving ? 'Saving…' : editingPublished ? 'Save changes' : 'Save draft'}
+                  </button>
                   {editingPublished ? null : (
                     <button
                       type="button"
                       id="publish-button"
                       aria-disabled={publishBlocked || publishing || saving}
                       aria-describedby="publish-reason"
-                       onClick={attemptPublish}
-                        className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-5 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:brightness-100"
+                      onClick={attemptPublish}
+                      className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF9933] via-amber-500 to-amber-600 px-6 text-sm font-bold text-white shadow-md shadow-amber-500/25 transition-all hover:brightness-105 hover:shadow-lg hover:shadow-amber-500/30 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:brightness-100"
                     >
                       {publishing ? 'Publishing…' : 'Publish'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    aria-disabled={saving || publishing}
-                    onClick={submit}
-                    className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-6 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
-                  >
-                    {saving ? 'Saving…' : editingPublished ? 'Save changes' : 'Save draft'}
-                  </button>
                 </div>
               </div>
             </footer>

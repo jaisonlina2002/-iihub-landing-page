@@ -162,10 +162,10 @@ describe('PostCard: a published post drawn by its type', () => {
   });
 
   it('draws a venture with its stage stepper, the current stage marked', () => {
-    card({ postType: 'startup_venture', details: { productStage: 'Pilot', funding: 'Seed', team: '9', location: 'Pune' } });
+    card({ postType: 'startup_venture', details: { projectStage: 'Pilot', funding: 'Seed', team: '9', location: 'Pune' } });
     const steps = within(screen.getByRole('list', { name: 'Stage' })).getAllByRole('listitem');
-    expect(steps.map((s) => s.textContent)).toEqual(['Alpha', 'Pilot', 'Commercial']);
-    expect(steps[1]).toHaveAttribute('aria-current', 'step');
+    expect(steps.map((s) => s.textContent)).toEqual(['Development', 'Alpha', 'Beta', 'Pilot', 'Launched']);
+    expect(steps[3]).toHaveAttribute('aria-current', 'step');
   });
 
   it('draws a thesis as a check list and a job as plain rows, not the same box', () => {
@@ -237,7 +237,7 @@ describe('PostCard: the left profile drawer', () => {
       institution: 'IIT Patna',
       domain: 'Agriculture and drone systems',
       mentor: 'Dr. K. Venkataraman (IISc)',
-      projectStatus: 'Prototype',
+      projectStage: 'Prototype',
       ip: 'Open source',
       teamMembers: 'Rohan Sharma (Mechatronics, IIT Patna), Vikram Malhotra',
     },
@@ -340,7 +340,7 @@ describe('PostCard: the mentor pill and the Team Project badge', () => {
       institution: 'IIT Patna',
       domain: 'Agriculture and drone systems',
       mentor: 'Dr. K. Venkataraman (IISc)',
-      projectStatus: 'Prototype',
+      projectStage: 'Prototype',
       teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra',
     },
   };
@@ -585,7 +585,7 @@ describe('PostCard: the five-tab workspace', () => {
     open.unmount();
 
     // Patented and not the author's: the padlock, no links.
-    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, patentStatus: 'PATENTED' } });
+    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, ipProtection: 'PATENTED', accessPolicy: 'NDA_REQUIRED' } });
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
     expect(within(screen.getByRole('tabpanel')).queryAllByRole('link')).toHaveLength(0);
@@ -784,7 +784,7 @@ describe('PostCard: the patent record is public, short and hidden until asked', 
     postType: 'ug_stem_project',
     title: 'Epidermal Desensitization Method',
     details: {
-      ip: 'Patented',
+      ipProtection: 'PATENTED',
       patentApplicationNumber: '1432/MUMNP/2010',
       patentGrantDate: '2016-04-01',
       patentTitle: 'A method of adapting the procedure for epidermal desensitization',
@@ -825,7 +825,7 @@ describe('PostCard: the patent record is public, short and hidden until asked', 
   });
 
   it('shows no patent record for a post that is not patented', () => {
-    card({ postType: 'ug_stem_project', details: { ip: 'Open source', patentNumber: '272455' } });
+    card({ postType: 'ug_stem_project', details: { ipProtection: 'COPYRIGHT', patentNumber: '272455' } });
     expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
   });
 });

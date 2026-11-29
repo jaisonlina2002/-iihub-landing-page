@@ -14,6 +14,8 @@ export interface GoogleSignupButtonProps {
    * button can be tested without a browser.
    */
   navigate?: (url: string) => void;
+  /** When true, passes `?remember=1` so the Google session keeps a 30-day idle window. */
+  rememberMe?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export interface GoogleSignupButtonProps {
  */
 export default function GoogleSignupButton({
   navigate = (url) => window.location.assign(url),
+  rememberMe = false,
 }: GoogleSignupButtonProps) {
   const [redirecting, setRedirecting] = useState(false);
 
@@ -43,7 +46,8 @@ export default function GoogleSignupButton({
           `(http://localhost:4000). Set NEXT_PUBLIC_API_URL to the deployed API origin so ${GOOGLE_START_PATH} can redirect back.`,
       );
     }
-    navigate(`${API_BASE_URL}${GOOGLE_START_PATH}`);
+    const suffix = rememberMe ? '?remember=1' : '';
+    navigate(`${API_BASE_URL}${GOOGLE_START_PATH}${suffix}`);
   }
 
   return (

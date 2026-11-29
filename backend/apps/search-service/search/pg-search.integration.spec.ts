@@ -161,7 +161,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
       title: `Secret Patent ${tag}`,
       body: `HiddenNDAOnlyToken_${tag}`,
       postType: 'research_paper',
-      details: { ip: 'Ready for patent' },
+      details: { accessPolicy: 'NDA_REQUIRED' },
     });
     await mkPost(connectedUser.id, {
       title: `CampusOnly_${tag}`,
@@ -263,7 +263,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
       postType: 'startup_venture',
       title: `OrgGatedTitle_${tag}`,
       body: `OrgGatedBody_${tag}`,
-      details: { patentStatus: 'READY_FOR_PATENT' },
+      details: { accessPolicy: 'NDA_REQUIRED' },
     });
 
     const lockedRes = await search.search(viewer.id, `OrgGatedTitle_${tag}`, 'posts', {}, undefined, 10);
@@ -273,16 +273,20 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     expect(mgrRes.items.find((p) => p.id === orgPost.id)?.excerpt).toContain(`OrgGatedBody_${tag}`);
   });
 
-  it('keeps SQL search_tsv body exclusion in exact parity with isNdaGated across all post types and ip/patentStatus values', async () => {
+  it('keeps SQL search_tsv body exclusion in exact parity with isNdaGated across all post types and accessPolicy values', async () => {
     const postTypes = POST_TYPE_CODES;
     const detailVariants: Array<Record<string, unknown>> = [
       {},
+      { accessPolicy: 'NDA_REQUIRED' },
+      { accessPolicy: ' nda_required ' },
+      { accessPolicy: 'PUBLIC' },
+      { accessPolicy: 'public' },
+      { accessPolicy: '' },
+      { accessPolicy: 'FOO' },
+      { accessPolicy: null },
+      // The old keys no longer gate anything (the migration gave old posts accessPolicy).
       { ip: 'Ready for patent' },
-      { ip: 'patented' },
-      { ip: 'Idea only' },
-      { patentStatus: 'READY_FOR_PATENT' },
       { patentStatus: 'PATENTED' },
-      { patentStatus: 'NONE' },
     ];
 
     let idx = 0;

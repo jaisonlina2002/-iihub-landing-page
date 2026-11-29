@@ -101,7 +101,7 @@ export interface Look {
 }
 
 export const LOOKS: Record<string, Look> = {
-  ug_stem_project: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
+  ug_stem_project: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ipProtection") ? `IP: ${f("ipProtection")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   pg_project: { avatar: "bg-[#1E1B4B] text-white", square: false, button: "primary", pill: { tone: "indigo", icon: "chip", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
   thesis: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
   research_paper: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
@@ -137,6 +137,17 @@ function Dot() {
   return <span aria-hidden="true" className="h-1 w-1 shrink-0 rounded-full bg-[#777587]" />;
 }
 
+/** A fact's value; a map location is a link to it. */
+function FactValue({ item }: { item: CardFact }) {
+  return item.href ? (
+    <a href={item.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">
+      {item.value}
+    </a>
+  ) : (
+    <>{item.value}</>
+  );
+}
+
 function Inline({ items }: { items: CardFact[] }) {
   return (
     <>
@@ -145,7 +156,7 @@ function Inline({ items }: { items: CardFact[] }) {
           {index > 0 ? <Dot /> : null}
           <span className="text-muted">
             {item.label ? <strong className="font-semibold text-ink">{item.label}: </strong> : null}
-            {item.value}
+            <FactValue item={item} />
           </span>
         </span>
       ))}
@@ -485,10 +496,10 @@ export default function PostCard({
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
               </span>
-            ) : f("ip") ? (
+            ) : f("ipProtection") ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <Lock className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                IP: {f("ip")}
+                IP: {f("ipProtection")}
               </span>
             ) : pillText ? (
               <span
@@ -699,7 +710,7 @@ export default function PostCard({
               <li key={item.key} className="flex items-center gap-2 text-ink">
                 <CircleCheck className="h-[18px] w-[18px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
                 <span>
-                  {item.label}: {item.value}
+                  {item.label}: <FactValue item={item} />
                 </span>
               </li>
             ))}
@@ -714,7 +725,7 @@ export default function PostCard({
                 {stripFacts.map((item) => (
                   <div key={item.key} className="min-w-0">
                     <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
-                    <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-ink">{item.value}</dd>
+                    <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-ink"><FactValue item={item} /></dd>
                   </div>
                 ))}
                 {view.deadline ? (
@@ -744,7 +755,7 @@ export default function PostCard({
             {remainingFacts.map((item) => (
               <div key={item.key} className="min-w-0">
                 <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
-                <dd className="mt-0.5 break-words whitespace-pre-line text-[13px] leading-5 text-ink">{item.value}</dd>
+                <dd className="mt-0.5 break-words whitespace-pre-line text-[13px] leading-5 text-ink"><FactValue item={item} /></dd>
               </div>
             ))}
           </dl>

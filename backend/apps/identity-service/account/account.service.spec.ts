@@ -74,6 +74,7 @@ interface FakeDomainRow {
 
 /** One row the typeahead query's `select` returns. */
 interface SuggestRow {
+  id: string;
   username: string;
   fullName: string;
   avatarUrl: string | null;
@@ -439,9 +440,19 @@ describe('AccountService', () => {
 
   describe('suggest (the team-member typeahead)', () => {
     const rows: SuggestRow[] = [
-      { username: 'asha', fullName: 'Asha Rao', avatarUrl: null, institution: { name: 'IIT Madras' } },
-      { username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', institution: null },
+      { id: 'a1', username: 'asha', fullName: 'Asha Rao', avatarUrl: null, institution: { name: 'IIT Madras' } },
+      { id: 'r1', username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', institution: null },
     ];
+    const whole = (q: string) => [
+      { fullName: { contains: q, mode: 'insensitive' } },
+      { username: { contains: q, mode: 'insensitive' } },
+    ];
+    const word = (w: string) => ({
+      OR: [
+        { fullName: { contains: w, mode: 'insensitive' } },
+        { username: { contains: w, mode: 'insensitive' } },
+      ],
+    });
 
     it('finds active public members by name or handle and returns only taggable details', async () => {
       const { service, prisma } = setup();
@@ -450,8 +461,8 @@ describe('AccountService', () => {
       const result = await service.suggest('u1', 'ASHA');
 
       expect(result.results).toEqual([
-        { username: 'asha', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
-        { username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', affiliation: null },
+        { id: 'a1', username: 'asha', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
+        { id: 'r1', username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', affiliation: null },
       ]);
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -460,16 +471,27 @@ describe('AccountService', () => {
             accountState: 'active',
             visibility: 'public',
             id: { not: 'u1' },
-            OR: [
-              { fullName: { contains: 'ASHA', mode: 'insensitive' } },
-              { username: { contains: 'ASHA', mode: 'insensitive' } },
-            ],
+            OR: [...whole('ASHA'), { AND: [word('ASHA')] }],
           }),
           orderBy: { fullName: 'asc' },
           take: 8,
-          select: { username: true, fullName: true, avatarUrl: true, institution: { select: { name: true } } },
+          select: { id: true, username: true, fullName: true, avatarUrl: true, institution: { select: { name: true } } },
         }),
       );
+    });
+
+    it('matches initials and punctuation word by word: "M.Prathyumna" finds "M.Prathyumna Mari" and "Prathyumna M"', async () => {
+      const { service, prisma } = setup();
+      prisma.user.findMany.mockResolvedValue([]);
+
+      await service.suggest('u1', 'M.Prathyumna');
+      await service.suggest('u1', 'Prathyumna  M.');
+
+      // Single letters are initials: only the real words must all appear.
+      for (const call of prisma.user.findMany.mock.calls) {
+        const where = (call[0] as { where: { OR: unknown[] } }).where;
+        expect(where.OR[2]).toEqual({ AND: [word('Prathyumna')] });
+      }
     });
 
     it('asks nothing for a blank or one-character query', async () => {
@@ -489,10 +511,7 @@ describe('AccountService', () => {
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            OR: [
-              { fullName: { contains: 'rohan', mode: 'insensitive' } },
-              { username: { contains: 'rohan', mode: 'insensitive' } },
-            ],
+            OR: [...whole('rohan'), { AND: [word('rohan')] }],
           }),
         }),
       );

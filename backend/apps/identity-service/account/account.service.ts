@@ -297,15 +297,33 @@ export class AccountService {
 
   /**
    * Platform members matching `query`, for the create form's team-member
-   * typeahead. Only the taggable details come back - name, handle, picture
+   * typeahead. Only the taggable details come back - account id, name, handle, picture
    * and the institution they study or work at - and only for active members
    * whose profile is public: someone who hid their profile stays taggable by
    * typing their name, they are just never suggested. The query needs two
    * characters so one stray keystroke never scans the directory.
    */
   async suggest(userId: string, query: string) {
-    const q = query.trim();
+    const q = query.trim().slice(0, 100);
     if (q.length < 2) return { results: [] };
+
+    // "M.Prathyumna", "M Prathyumna" and "Prathyumna M" find the same person:
+    // every word of two or more letters must appear in the name or handle
+    // (single letters are initials, written many ways), or the whole text does.
+    const words = q
+      .split(/[\s.,'’_-]+/)
+      .filter((word) => word.length >= 2)
+      .slice(0, 5);
+    const wholeText = [
+      { fullName: { contains: q, mode: 'insensitive' as const } },
+      { username: { contains: q, mode: 'insensitive' as const } },
+    ];
+    const everyWord = words.map((word) => ({
+      OR: [
+        { fullName: { contains: word, mode: 'insensitive' as const } },
+        { username: { contains: word, mode: 'insensitive' as const } },
+      ],
+    }));
 
     const rows = await this.prisma.user.findMany({
       where: {
@@ -313,14 +331,12 @@ export class AccountService {
         accountState: 'active',
         visibility: 'public',
         id: { not: userId },
-        OR: [
-          { fullName: { contains: q, mode: 'insensitive' } },
-          { username: { contains: q, mode: 'insensitive' } },
-        ],
+        OR: words.length > 0 ? [...wholeText, { AND: everyWord }] : wholeText,
       },
       orderBy: { fullName: 'asc' },
       take: SUGGEST_LIMIT,
       select: {
+        id: true,
         username: true,
         fullName: true,
         avatarUrl: true,
@@ -330,6 +346,8 @@ export class AccountService {
 
     return {
       results: rows.map((row) => ({
+        // The account id lets a post's Team members point at the real person.
+        id: row.id,
         username: row.username,
         fullName: row.fullName,
         avatarUrl: row.avatarUrl,

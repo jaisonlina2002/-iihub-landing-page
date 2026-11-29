@@ -28,37 +28,40 @@ import {
  * nda.integration.spec.ts; these are the rules behind them.
  */
 
-describe('isNdaGated - only Research + Ventures posts, and only for IP statuses', () => {
+describe('isNdaGated - only Research + Ventures posts, decided by accessPolicy', () => {
   const RESEARCH = 'ug_stem_project';
   const VENTURE = 'startup_idea';
 
-  it('gates both spellings of "ready for patent" and "patented" in eligible categories', () => {
+  it('gates NDA_REQUIRED in every eligible type, whatever the case or padding', () => {
     for (const type of [RESEARCH, 'pg_project', 'thesis', 'research_paper', VENTURE, 'startup_venture', 'problem_statement']) {
-      expect(isNdaGated(type, { ip: 'Ready for patent' })).toBe(true);
-      expect(isNdaGated(type, { patentStatus: 'PATENTED' })).toBe(true);
+      expect(isNdaGated(type, { accessPolicy: 'NDA_REQUIRED' })).toBe(true);
+      expect(isNdaGated(type, { accessPolicy: 'PUBLIC' })).toBe(false);
     }
-    // Either key is enough: the create form writes `ip`, the hub writes `patentStatus`.
-    expect(isNdaGated(RESEARCH, { ip: 'Open source', patentStatus: 'PATENTED' })).toBe(true);
-    // Whitespace and case from a hand-typed form still gate.
-    expect(isNdaGated(RESEARCH, { ip: '  ready for patent ' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: '  nda_required ' })).toBe(true);
   });
 
-  it('never gates Event, Talent or Ecosystem posts even when they carry an IP value', () => {
+  it('never gates Event, Talent or Ecosystem posts even when they carry accessPolicy', () => {
     for (const type of ['event', 'hackathon', 'job_opening', 'internship_opening', 'freelance_gig', 'mentor_opportunity', 'challenge_competition', 'funding_opportunity', 'lab_resource']) {
-      expect(isNdaGated(type, { ip: 'Ready for patent' })).toBe(false);
-      expect(isNdaGated(type, { patentStatus: 'PATENTED' })).toBe(false);
+      expect(isNdaGated(type, { accessPolicy: 'NDA_REQUIRED' })).toBe(false);
     }
   });
 
-  it('does not gate anything else, including absent or malformed values', () => {
-    expect(isNdaGated(RESEARCH, { ip: 'Open source' })).toBe(false);
-    expect(isNdaGated(RESEARCH, { patentStatus: 'NONE' })).toBe(false);
+  it('the old ip / patentStatus keys no longer gate anything', () => {
+    expect(isNdaGated(RESEARCH, { ip: 'Ready for patent' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { ip: 'Patented' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { patentStatus: 'READY_FOR_PATENT' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { patentStatus: 'PATENTED' })).toBe(false);
+    // ...and do not override the access the author chose.
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC', ip: 'Ready for patent' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'NDA_REQUIRED', ip: 'Open source' })).toBe(true);
+  });
+
+  it('does not gate a post without accessPolicy, or malformed details', () => {
     expect(isNdaGated(RESEARCH, {})).toBe(false);
     expect(isNdaGated(RESEARCH, null)).toBe(false);
     expect(isNdaGated(RESEARCH, undefined)).toBe(false);
-    expect(isNdaGated(RESEARCH, 'Ready for patent')).toBe(false);
-    expect(isNdaGated(RESEARCH, ['Patented'])).toBe(false);
-    expect(isNdaGated(RESEARCH, { ip: 42 })).toBe(false);
+    expect(isNdaGated(RESEARCH, 'NDA_REQUIRED')).toBe(false);
+    expect(isNdaGated(RESEARCH, ['NDA_REQUIRED'])).toBe(false);
   });
 
   it('exposes which types may carry an NDA', () => {
@@ -72,9 +75,9 @@ describe('isNdaGated - only Research + Ventures posts, and only for IP statuses'
 describe('what a locked viewer still sees', () => {
   it('keeps the card facts and drops only the links to the protected files', () => {
     const details = publicDetails({
-      ip: 'Ready for patent',
+      accessPolicy: 'NDA_REQUIRED',
       institution: 'IIT Bombay',
-      stage: 'Prototype',
+      projectStage: 'Prototype',
       documentPdfUrl: 'https://files.example/plan.pdf',
       githubRepoUrl: 'https://github.com/x/y',
       googleDriveUrl: 'https://drive.example/folder',
@@ -89,9 +92,9 @@ describe('what a locked viewer still sees', () => {
 
     const locked = lockedDetails(details);
     expect(locked).toEqual({
-      ip: 'Ready for patent',
+      accessPolicy: 'NDA_REQUIRED',
       institution: 'IIT Bombay',
-      stage: 'Prototype',
+      projectStage: 'Prototype',
     });
     for (const key of PROTECTED_DETAIL_KEYS) expect(locked).not.toHaveProperty(key);
     // Unlocking is not a second transformation: the full details are the default.
@@ -140,22 +143,18 @@ describe('hasIpConsent - the owner consent box on a gated post', () => {
     expect(hasIpConsent({ ipPublicationConsent: true })).toBe(false);
     expect(hasIpConsent({})).toBe(false);
     expect(hasIpConsent(null)).toBe(false);
-    expect(publicDetails({ ip: 'Ready for patent', ipPublicationConsent: IP_CONSENT_VERSION })).toEqual({ ip: 'Ready for patent' });
+    expect(publicDetails({ accessPolicy: 'NDA_REQUIRED', ipPublicationConsent: IP_CONSENT_VERSION })).toEqual({ accessPolicy: 'NDA_REQUIRED' });
   });
 });
 
-describe('isNdaGated - Phase 1a accessPolicy precedence', () => {
+describe('isNdaGated - accessPolicy values', () => {
   const RESEARCH = 'ug_stem_project';
 
-  it('explicit PUBLIC overrides legacy patent restrictions', () => {
-    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC', ip: 'Ready for patent' })).toBe(false);
-    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC', patentStatus: 'PATENTED' })).toBe(false);
-    expect(isNdaGated(RESEARCH, { accessPolicy: 'public', ip: 'Ready for patent' })).toBe(false);
-  });
-
-  it('explicit NDA_REQUIRED enforces NDA gating', () => {
+  it('PUBLIC in any case is open; NDA_REQUIRED is gated', () => {
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'public' })).toBe(false);
     expect(isNdaGated(RESEARCH, { accessPolicy: 'NDA_REQUIRED' })).toBe(true);
-    expect(isNdaGated(RESEARCH, { accessPolicy: 'nda_required', ip: 'Open source' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'nda_required' })).toBe(true);
   });
 
   it('null/empty/whitespace/invalid accessPolicy fails closed', () => {
@@ -163,18 +162,7 @@ describe('isNdaGated - Phase 1a accessPolicy precedence', () => {
     expect(isNdaGated(RESEARCH, { accessPolicy: '' })).toBe(true);
     expect(isNdaGated(RESEARCH, { accessPolicy: '   ' })).toBe(true);
     expect(isNdaGated(RESEARCH, { accessPolicy: 'FOO' })).toBe(true);
-  });
-
-  it('missing accessPolicy uses legacy fallback', () => {
-    expect(isNdaGated(RESEARCH, { ip: 'Ready for patent' })).toBe(true);
-    expect(isNdaGated(RESEARCH, { ip: 'Open source', patentStatus: 'PATENTED' })).toBe(true);
-    expect(isNdaGated(RESEARCH, { ip: 'Open source' })).toBe(false);
-  });
-
-  it('legacy posts preserve previous behaviour', () => {
-    expect(isNdaGated(RESEARCH, { patentStatus: 'READY_FOR_PATENT' })).toBe(true);
-    expect(isNdaGated(RESEARCH, { patentStatus: 'NONE' })).toBe(false);
-    expect(isNdaGated(RESEARCH, {})).toBe(false);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 42 })).toBe(true);
   });
 
   it('non-NDA-eligible types are never gated', () => {

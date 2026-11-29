@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { FeedPost } from "@/features/feed/api/feed";
@@ -288,8 +289,18 @@ function MemberProfile({ post, member }: { post: FeedPost; member: TeamMember })
           {initialsOf(member.name)}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="break-words text-[15px] font-bold leading-tight text-ink">{member.name}</span>
+          {member.username ? (
+            <Link
+              href={`/profile/${encodeURIComponent(member.username)}`}
+              className="break-words text-[15px] font-bold leading-tight text-ink hover:underline"
+            >
+              {member.name}
+            </Link>
+          ) : (
+            <span className="break-words text-[15px] font-bold leading-tight text-ink">{member.name}</span>
+          )}
           <span className={MEMBER_PILL}>{member.role}</span>
+          {member.organisation ? <span className="break-words text-xs text-muted">{member.organisation}</span> : null}
         </div>
       </div>
 
@@ -298,11 +309,14 @@ function MemberProfile({ post, member }: { post: FeedPost; member: TeamMember })
         <span className="font-semibold text-ink">{post.title ?? "this project"}</span>
       </p>
 
-      <Section title="About">
-        <p className="text-sm italic text-muted">
-          This member&apos;s bio hasn&apos;t been shared — the project team lists them as {member.role}.
-        </p>
-      </Section>
+      {member.username ? (
+        <Link
+          href={`/profile/${encodeURIComponent(member.username)}`}
+          className="self-start rounded-lg border border-primary/30 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary-soft"
+        >
+          View profile
+        </Link>
+      ) : null}
     </div>
   );
 }

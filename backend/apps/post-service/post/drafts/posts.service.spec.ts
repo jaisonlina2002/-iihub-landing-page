@@ -413,7 +413,7 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
         postType: 'thesis',
         title: 'Low-cost soil sensor',
         body: 'A description that is long enough.',
-        details: { ip: 'Ready for patent' },
+        details: { accessPolicy: 'NDA_REQUIRED' },
       });
       draftIds.push(id);
 
@@ -425,13 +425,13 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       // An old wording version is not consent to the current one.
       const stale = await posts.updateDraft(user, id, {
         expectedVersion: version,
-        details: { ip: 'Ready for patent', ipPublicationConsent: '2020-01-01' },
+        details: { accessPolicy: 'NDA_REQUIRED', ipPublicationConsent: '2020-01-01' },
       });
       await expect(posts.publish(user, id)).rejects.toBeInstanceOf(UnprocessableEntityException);
 
       await posts.updateDraft(user, id, {
         expectedVersion: stale.version,
-        details: { ip: 'Ready for patent', ipPublicationConsent: '2026-11-27' },
+        details: { accessPolicy: 'NDA_REQUIRED', ipPublicationConsent: '2026-11-27' },
       });
       const { post } = await posts.publish(user, id);
       expect(post.status).toBe('published');
@@ -442,11 +442,11 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       await expect(
         posts.updateDraft(user, id, {
           expectedVersion: post.version,
-          details: { ip: 'Ready for patent', ipPublicationConsent: '' },
+          details: { accessPolicy: 'NDA_REQUIRED', ipPublicationConsent: '' },
         }),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       // An edit that leaves the consent out keeps the one already given.
-      const kept = await posts.updateDraft(user, id, { expectedVersion: post.version, details: { ip: 'Ready for patent' } });
+      const kept = await posts.updateDraft(user, id, { expectedVersion: post.version, details: { accessPolicy: 'NDA_REQUIRED' } });
       expect(kept.details).toMatchObject({ ipPublicationConsent: '2026-11-27' });
     });
 
@@ -457,7 +457,7 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
         postType: 'thesis',
         title: 'Open hardware sensor',
         body: 'A description that is long enough.',
-        details: { ip: 'Open source' },
+        details: { accessPolicy: 'PUBLIC' },
       });
       draftIds.push(id);
       expect((await posts.publish(user, id)).post.status).toBe('published');

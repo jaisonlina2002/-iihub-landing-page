@@ -304,7 +304,7 @@ export default function LoginView({
                 <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              <GoogleSignupButton />
+              <GoogleSignupButton rememberMe={rememberMe} />
             </div>
           </form>
 
