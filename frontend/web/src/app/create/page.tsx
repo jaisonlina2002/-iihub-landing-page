@@ -50,8 +50,10 @@ import {
   isNdaGatedDetails,
   isPatented as recordIsPatented,
   PATENT_DETAIL_FIELDS,
+  PROJECT_TYPE_IDS,
   type DetailErrors,
 } from "@/features/post/post-schema";
+import { showsWorkspace } from "@/features/post/workspace";
 import {
   READINESS_ANSWER_LABEL,
   READINESS_ANSWERS,
@@ -626,7 +628,7 @@ function CreatePostForm() {
     offer("title", formCfg.titleLabel || "Title", found.title);
     for (const field of fields) offer(field.key, field.label, found.fields[field.key]);
     offer("body", "Description", found.body);
-    for (const key of HUB_KEYS) offer(key, HUB_LABEL[key], found.hub[key]);
+    if (hasHub) for (const key of HUB_KEYS) offer(key, HUB_LABEL[key], found.hub[key]);
     const foundTags = found.tags.join(", ");
     const fillTags = foundTags !== "" && tags.trim() === "";
     if (fillTags) filled.push("Tags");
@@ -671,7 +673,7 @@ function CreatePostForm() {
   /** Hub links that were typed but are not http(s) links; null when all are fine. */
   function hubLinkProblem(): string | null {
     const errs: Partial<Record<HubKey, string>> = {};
-    for (const { key, label } of HUB_LINKS) {
+    for (const { key, label } of hasHub ? HUB_LINKS : []) {
       const v = (values[key] ?? "").trim();
       if (v && !isHttpUrl(v)) errs[key] = `${label} must be a full link starting with https://`;
     }
@@ -726,7 +728,8 @@ function CreatePostForm() {
   /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
   function detailsFor(): Record<string, string> {
     const hub: Record<string, string> = {};
-    for (const key of HUB_KEYS) {
+    // Only types with a Code & Document Hub save its links.
+    for (const key of hasHub ? HUB_KEYS : []) {
       const v = (values[key] ?? "").trim();
       if (v) hub[key] = v;
     }
@@ -998,6 +1001,8 @@ function CreatePostForm() {
   const filledHubCount = HUB_KEYS.filter((k) => Boolean((values[k] ?? "").trim())).length;
   const hasHubErr = HUB_KEYS.some((k) => Boolean(hubErrs[k]));
   const showHubBody = hubOpen || hasHubErr || filledHubCount > 0;
+  // The Code & Document Hub belongs to project and startup posts only (workspace.ts).
+  const hasHub = Boolean(selectedType) && showsWorkspace(typeId);
   const showImagesBody = imagesOpen || uploadedImages.length > 0;
 
   return (
@@ -1593,6 +1598,7 @@ function CreatePostForm() {
                 onDocumentText={handleDocumentText}
                 onAttachmentsChange={handleAttachmentsChange}
                 compact
+                allowOnRequest={PROJECT_TYPE_IDS.has(typeId)}
               />
 
               {uploadedImages.length > 0 ? (
@@ -1615,7 +1621,7 @@ function CreatePostForm() {
               ) : null}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className={`rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-slate-300 hover:bg-white ${showImagesBody ? "sm:col-span-2 bg-white" : ""}`}>
+                <div className={`rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-slate-300 hover:bg-white ${showImagesBody || !hasHub ? "sm:col-span-2" : ""} ${showImagesBody ? "bg-white" : ""}`}>
                   <button
                     type="button"
                     aria-expanded={showImagesBody}
@@ -1651,7 +1657,7 @@ function CreatePostForm() {
                   </div>
                 </div>
 
-                {selectedType ? (
+                {hasHub ? (
                   <section
                     aria-labelledby="hub-heading"
                     className={`rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-slate-300 hover:bg-white ${showHubBody ? "sm:col-span-2 bg-white" : ""}`}

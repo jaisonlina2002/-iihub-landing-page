@@ -32,6 +32,7 @@ import {
 } from '../../../../libs/storage/object-storage';
 import { type IncomingFile, inspectUpload } from './attachment-policy';
 import { PostAccessService } from './post-access.service';
+import { isNdaEligibleType } from '../../../feed-service/posts/post-visibility';
 
 export const ATTACHMENT_ERRORS = {
   NOT_FOUND: 'Attachment not found.',
@@ -42,6 +43,8 @@ export const ATTACHMENT_ERRORS = {
   FILE_MISSING: 'The file for this attachment is no longer available.',
   STORAGE_UNAVAILABLE: 'File storage is unavailable. Please try again.',
   SAVE_FAILED: 'The attachment could not be saved. Please try again.',
+  ON_REQUEST_IMAGE: 'Images are shown in the post, so they cannot be shared on request.',
+  ON_REQUEST_TYPE: 'Only project, research and startup posts can share files on request.',
 } as const;
 
 /**
@@ -374,6 +377,13 @@ export class PostAttachmentsService {
   ): Promise<AttachmentView> {
     const row = await this.findAttachment(userId, postId, attachmentId);
     const previous = row.access === 'on_request' ? 'on_request' : 'open';
+    // On request is for documents on IP-bearing posts. An image is part of the
+    // post itself, and an event or lab slot has nothing to protect.
+    if (access === 'on_request' && previous !== 'on_request') {
+      if (row.contentType.startsWith('image/')) throw new BadRequestException(ATTACHMENT_ERRORS.ON_REQUEST_IMAGE);
+      const post = await this.prisma.post.findFirst({ where: { id: postId }, select: { postType: true } });
+      if (!post || !isNdaEligibleType(post.postType)) throw new BadRequestException(ATTACHMENT_ERRORS.ON_REQUEST_TYPE);
+    }
     const updated =
       previous === access
         ? row

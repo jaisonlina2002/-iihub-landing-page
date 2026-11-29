@@ -114,6 +114,7 @@ export default function AttachmentUploader({
   onDocumentText,
   onAttachmentsChange,
   compact = false,
+  allowOnRequest = true,
 }: {
   postId: string | null;
   /** The text read from a picked PDF / DOCX / image, so the page can auto-fill the form. */
@@ -122,6 +123,8 @@ export default function AttachmentUploader({
   onAttachmentsChange?: (attachments: PostAttachment[]) => void;
   /** Compact form: just a label, Choose files and the queued file rows, for the card header. */
   compact?: boolean;
+  /** Documents may be shared on request (project, research and startup posts). Never images. */
+  allowOnRequest?: boolean;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   // Reading (OCR above all) takes a while: the latest callback is called when
@@ -483,7 +486,7 @@ export default function AttachmentUploader({
                 </div>
               ) : null}
 
-              {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (
+              {item.status === "done" && item.attachment && postId && allowOnRequest && !isImageName(item.name) && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (
                 <FileAccessToggle
                   postId={postId}
                   attachmentId={item.attachment.id}
