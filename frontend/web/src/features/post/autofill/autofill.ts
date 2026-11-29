@@ -40,9 +40,10 @@ export interface AutofillField {
   acceptsEmail?: boolean;
 }
 
-export type PatentStatus = "NONE" | "READY_FOR_PATENT" | "PATENTED";
+/** The IP protection codes a document's patent wording can point to. */
+export type IpProtectionCode = "NONE" | "PATENT_PENDING" | "PATENTED";
 
-export const HUB_KEYS = ["documentPdfUrl", "githubRepoUrl", "googleDriveUrl", "demoVideoUrl", "patentStatus"] as const;
+export const HUB_KEYS = ["documentPdfUrl", "githubRepoUrl", "googleDriveUrl", "demoVideoUrl"] as const;
 export type HubKey = (typeof HUB_KEYS)[number];
 
 export interface AutofillResult {
@@ -123,10 +124,10 @@ const SYNONYMS: Record<string, readonly string[]> = {
   funding: ["funding", "funding stage", "funds raised", "raised"],
   degree: ["degree", "programme", "program", "course"],
   defenceDate: ["defence date", "defense date", "viva date", "viva"],
-  projectStatus: ["project status", "status", "current status", "stage"],
-  productStage: ["product stage", "stage", "current stage"],
-  stage: ["stage", "current stage", "status"],
-  ip: ["ip", "ip status", "intellectual property", "licence", "license"],
+  projectStage: ["project stage", "stage", "current stage", "product stage"],
+  lifecycleStatus: ["project status", "status", "current status"],
+  ipProtection: ["ip protection", "ip", "ip status", "intellectual property", "licence", "license"],
+  accessPolicy: ["content access", "access", "nda"],
   department: ["department", "team", "function"],
   incubator: ["incubator", "incubated at", "incubation"],
   lookingFor: ["looking for", "seeking", "we need"],
@@ -337,18 +338,19 @@ function tagsOf(pairs: Pair[]): string[] {
   return Array.from(new Set(tags.map((t) => t.toLowerCase()))).slice(0, MAX_TAGS);
 }
 
-const HUB_HOSTS: Record<Exclude<HubKey, "patentStatus">, RegExp> = {
+const HUB_HOSTS: Record<HubKey, RegExp> = {
   githubRepoUrl: /^https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^/\s]+\/[^/\s]+/i,
   googleDriveUrl: /^https?:\/\/(?:drive|docs)\.google\.com\//i,
   demoVideoUrl: /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts|embed)|youtu\.be\/|vimeo\.com\/\d|loom\.com\/share)/i,
   documentPdfUrl: /^https?:\/\/[^\s]+\.pdf(?:[?#][^\s]*)?$/i,
 };
 
-export function patentStatusIn(text: string): PatentStatus | undefined {
+/** The IP protection code a document's patent wording points to, if any. */
+export function ipProtectionIn(text: string): IpProtectionCode | undefined {
   const t = text.toLowerCase();
   if (/\b(not patented|no patent|patent: no|patent status: none|no ip filed)\b/.test(t)) return "NONE";
   if (/\b(patent (?:pending|filed|applied)|provisional patent|patent application|ready for patent|filed (?:a|for) patent|patent applied for)\b/.test(t)) {
-    return "READY_FOR_PATENT";
+    return "PATENT_PENDING";
   }
   if (/\b(patented|patent granted|granted patent|patent no\.?|patent number)\b/.test(t)) return "PATENTED";
   return undefined;
@@ -357,12 +359,10 @@ export function patentStatusIn(text: string): PatentStatus | undefined {
 function hubOf(text: string): AutofillResult["hub"] {
   const hub: AutofillResult["hub"] = {};
   const urls = urlsIn(text);
-  for (const key of Object.keys(HUB_HOSTS) as Exclude<HubKey, "patentStatus">[]) {
+  for (const key of HUB_KEYS) {
     const found = urls.find((u) => HUB_HOSTS[key].test(u));
     if (found) hub[key] = found;
   }
-  const patent = patentStatusIn(text);
-  if (patent) hub.patentStatus = patent;
   return hub;
 }
 
@@ -394,6 +394,11 @@ export function autofillFromText(rawText: string, typeId: string, fields: readon
       if (line) value = urlsIn(line)[0];
     }
     if (value) result.fields[field.key] = value;
+  }
+  // Patent wording anywhere in the document fills IP protection when no line names it.
+  if (fields.some((f) => f.key === "ipProtection") && !result.fields.ipProtection) {
+    const protection = ipProtectionIn(text);
+    if (protection) result.fields.ipProtection = protection;
   }
   return result;
 }

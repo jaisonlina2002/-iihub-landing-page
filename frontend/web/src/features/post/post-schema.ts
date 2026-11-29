@@ -71,28 +71,27 @@ export const PATENT_DETAIL_FIELDS: readonly FieldDef[] = [
   },
 ];
 
-/** True when a details record marks the post as patented (either IP key). */
+/** The post's IP protection code (NONE, PATENT_PENDING, PATENTED...), or "" when unset. */
+export function ipProtectionOf(details: Readonly<Record<string, unknown>> | null | undefined): string {
+  const raw = details?.['ipProtection'];
+  return typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+}
+
+/** True when the post's IP protection is Patented. */
 export function isPatented(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
-  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
-  return ip === 'patented' || patent === 'patented';
+  return ipProtectionOf(details) === 'PATENTED';
 }
 
 /**
- * True when a details record puts the post behind the NDA (Ready for patent or
- * Patented, either key). The IP half of isNdaGated in the server's
- * post-visibility.ts; the category half is the composer's showPatent.
+ * True when a details record puts the post behind the NDA: the accessPolicy
+ * half of isNdaGated in the server's post-visibility.ts (PUBLIC is open,
+ * anything else present fails closed, absent is open); the post-type half is
+ * the composer's showPatent.
  */
 export function isNdaGatedDetails(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  if (details && Object.prototype.hasOwnProperty.call(details, 'accessPolicy')) {
-    const v = typeof details['accessPolicy'] === 'string' ? details['accessPolicy'].trim().toLowerCase() : '';
-    if (v === 'nda_required') return true;
-    if (v === 'public') return false;
-    return true; // fail closed
-  }
-  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
-  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
-  return ip === 'ready for patent' || ip === 'patented' || patent === 'ready_for_patent' || patent === 'patented';
+  if (!details || !Object.prototype.hasOwnProperty.call(details, 'accessPolicy')) return false;
+  const v = typeof details['accessPolicy'] === 'string' ? details['accessPolicy'].trim().toLowerCase() : '';
+  return v !== 'public';
 }
 
 /**
@@ -201,6 +200,55 @@ export function domainOfType(typeId: string): PostDomainId | null {
 const WORK_MODE = ['On-site', 'Hybrid', 'Remote'] as const;
 
 /**
+ * Standard project fields (Phase 1). The seven project types share one set of
+ * values for status, stage, IP protection and content access (the API checks
+ * the same lists in post-visibility.ts). The stored values are the API's
+ * codes; the cards show the labels.
+ */
+const PROJECT_LIFECYCLE_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'IN_PROGRESS', label: 'In progress', note: 'Work is going on.' },
+  { value: 'ON_HOLD', label: 'On hold', note: 'Paused for now.' },
+  { value: 'COMPLETED', label: 'Completed', note: 'Finished.' },
+  { value: 'CANCELLED', label: 'Cancelled', note: 'Stopped for good.' },
+];
+const PROJECT_IP_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'NONE', label: 'None', note: 'No IP protection.' },
+  { value: 'COPYRIGHT', label: 'Copyright', note: 'Text, code or designs are yours.' },
+  { value: 'TRADE_SECRET', label: 'Trade secret', note: 'Know-how you keep private.' },
+  { value: 'PATENT_PENDING', label: 'Patent pending', note: 'Ready for patent or already filed.' },
+  { value: 'PATENTED', label: 'Patented', note: 'A patent has been granted.' },
+  { value: 'OPEN_SOURCE', label: 'Open source', note: 'Open for anyone to build on.' },
+];
+const PROJECT_ACCESS_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'PUBLIC', label: 'Public', note: 'Anyone can read the details and files.' },
+  { value: 'NDA_REQUIRED', label: 'NDA required', note: 'Details and files only after an approved NDA.' },
+];
+/** IP choices that usually go with an NDA: the composer suggests NDA required for them. */
+export const IP_SUGGESTS_NDA: ReadonlySet<string> = new Set(['TRADE_SECRET', 'PATENT_PENDING', 'PATENTED']);
+const PROJECT_STAGES: Readonly<Record<string, readonly string[]>> = {
+  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
+  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
+  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
+  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
+  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
+  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
+  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
+};
+
+/** Status and stage: the end of step 2 of the composer. */
+const PROJECT_STATUS_FIELDS = (typeId: string): readonly FieldDef[] => [
+  { key: 'lifecycleStatus', label: 'Project status', kind: 'choice', required: true, wide: true, options: PROJECT_LIFECYCLE_OPTIONS },
+  { key: 'projectStage', label: 'Project stage', kind: 'select', required: true, options: [...(PROJECT_STAGES[typeId] ?? [])] },
+];
+/** IP and access: the start of step 3 (the composer splits the steps at `ipProtection`). */
+const PROJECT_IP_FIELDS: readonly FieldDef[] = [
+  { key: 'ipProtection', label: 'IP protection', kind: 'choice', required: true, wide: true, options: PROJECT_IP_OPTIONS },
+  { key: 'accessPolicy', label: 'Content access', kind: 'choice', required: true, wide: true, options: PROJECT_ACCESS_OPTIONS },
+];
+
+export const PROJECT_TYPE_IDS: ReadonlySet<string> = new Set(Object.keys(PROJECT_STAGES));
+
+/**
  * The 16 schemas, keyed by the frozen catalog code.
  *
  * Adding a field is a config edit, never a page edit: append one FieldDef to
@@ -235,26 +283,15 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         placeholder: 'e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
         hint: 'Leave blank for a solo project.',
       },
-      { key: 'projectStatus', label: 'Project status', kind: 'select', required: true, options: ['Concept', 'Prototype', 'Lab validated', 'Field tested'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: true,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('ug_stem_project'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'project',
       sub: 'institution',
       lead: 'mentor',
-      badge: 'ip',
-      stats: ['institution', 'mentor', 'projectStatus'],
+      badge: 'ipProtection',
+      stats: ['institution', 'mentor', 'projectStage'],
       facts: ['domain'],
       cta: [],
     },
@@ -276,26 +313,15 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         placeholder: 'e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
         hint: 'Leave blank for a solo project.',
       },
-      { key: 'projectStatus', label: 'Stage', kind: 'select', required: true, options: ['Literature review', 'Simulation', 'Prototype', 'Results ready'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: true,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('pg_project'),
+      ...PROJECT_IP_FIELDS,
       { key: 'results', label: 'Benchmarks / results link', kind: 'url', wide: true, placeholder: 'Link to benchmarks, data logs or a results folder' },
     ],
     card: {
       layout: 'project',
       sub: 'institution',
       lead: 'guide',
-      badge: 'projectStatus',
+      badge: 'projectStage',
       stats: ['specialisation', 'guide', 'institution'],
       cta: [{ key: 'results', label: 'View results' }],
     },
@@ -312,6 +338,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'defenceDate', label: 'Defence date (viva voce)', kind: 'date', required: true },
       { key: 'field', label: 'Field of study', kind: 'text', placeholder: 'e.g., Materials science' },
       { key: 'archive', label: 'DOI / archive link', kind: 'url', required: true, wide: true, placeholder: 'Shodhganga or DOI link' },
+      ...PROJECT_STATUS_FIELDS('thesis'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'project',
@@ -330,19 +358,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'A paper or reproducible study.',
     fields: [
       { key: 'venue', label: 'Publication venue', kind: 'text', required: true, placeholder: 'Journal or conference name' },
-      { key: 'publication', label: 'Publication status', kind: 'select', required: true, options: ['Preprint', 'Under review', 'Accepted', 'Published'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('research_paper'),
+      ...PROJECT_IP_FIELDS,
       { key: 'coauthors', label: 'Co-authors', kind: 'text', required: true, wide: true, placeholder: 'Names, comma separated' },
       { key: 'area', label: 'Research area', kind: 'text', placeholder: 'e.g., Precision agriculture' },
       { key: 'doi', label: 'DOI / paper link', kind: 'url', placeholder: 'https://doi.org/...' },
@@ -351,7 +368,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       layout: 'strip',
       sub: 'venue',
       lead: 'coauthors',
-      badge: 'publication',
+      badge: 'projectStage',
       stats: ['venue', 'area', 'coauthors'],
       cta: [{ key: 'doi', label: 'Read paper' }],
     },
@@ -363,19 +380,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'An early startup idea.',
     bodyField: 'problem',
     fields: [
-      { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('startup_idea'),
+      ...PROJECT_IP_FIELDS,
       {
         key: 'lookingFor',
         label: 'Looking for',
@@ -390,7 +396,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Bengaluru' },
     ],
     card: {
-      layout: 'stepper', sub: 'location', badge: 'stage', stats: ['lookingFor', 'market', 'location'] },
+      layout: 'stepper', sub: 'location', badge: 'projectStage', stats: ['lookingFor', 'market', 'location'] },
   },
   startup_venture: {
     titleLabel: 'Venture Name',
@@ -398,19 +404,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Incorporated venture',
     blurb: 'A registered or incubated startup.',
     fields: [
-      { key: 'productStage', label: 'Product stage', kind: 'select', required: true, options: ['Alpha', 'Pilot', 'Commercial'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('startup_venture'),
+      ...PROJECT_IP_FIELDS,
       { key: 'funding', label: 'Funding stage', kind: 'select', options: ['Bootstrapped', 'Pre-seed', 'Seed', 'Series A or later'] },
       { key: 'team', label: 'Team size', kind: 'number', required: true, min: 1, placeholder: 'e.g., 6' },
       { key: 'location', label: 'Location', kind: 'text', required: true, placeholder: 'e.g., Chennai' },
@@ -420,7 +415,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     card: {
       layout: 'stepper',
       sub: 'location',
-      badge: 'productStage',
+      badge: 'projectStage',
       stats: ['funding', 'team', 'location'],
       facts: ['incubator'],
       cta: [{ key: 'deck', label: 'View pitch deck' }],
@@ -438,6 +433,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'criteria', label: 'Evaluation criteria', kind: 'textarea', required: true, wide: true, placeholder: 'How will submissions be judged?' },
       { key: 'bounty', label: 'Commercial bounty', kind: 'text', prefix: '₹', placeholder: 'e.g., 2,00,000 proof-of-concept pool' },
       { key: 'deadline', label: 'Submission deadline', kind: 'date' },
+      ...PROJECT_STATUS_FIELDS('problem_statement'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'tiles',
@@ -699,37 +696,6 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
   },
 };
 
-/** Universal project fields (Phase 1b). Injected into the seven project types below. */
-const PROJECT_LIFECYCLE_OPTIONS = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
-const PROJECT_IP_OPTIONS = ['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE'] as const;
-const PROJECT_ACCESS_OPTIONS = ['PUBLIC', 'NDA_REQUIRED'] as const;
-const PROJECT_STAGES: Readonly<Record<string, readonly string[]>> = {
-  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
-  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
-  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
-  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
-  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
-  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
-  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
-};
-
-const PROJECT_UNIVERSAL_FIELDS: (typeId: string) => readonly FieldDef[] = (typeId) => [
-  { key: 'lifecycleStatus', label: 'Project lifecycle status', kind: 'select', required: false, options: [...PROJECT_LIFECYCLE_OPTIONS] },
-  { key: 'projectStage', label: 'Project stage', kind: 'select', required: false, options: [...(PROJECT_STAGES[typeId] ?? [])] },
-  { key: 'ipProtection', label: 'IP protection', kind: 'select', required: false, options: [...PROJECT_IP_OPTIONS] },
-  { key: 'accessPolicy', label: 'Content access', kind: 'select', required: false, options: [...PROJECT_ACCESS_OPTIONS] },
-];
-
-const PROJECT_TYPE_IDS = new Set(Object.keys(PROJECT_STAGES));
-
-// Inject universal fields into each project type's schema (mutable at module load).
-for (const typeId of PROJECT_TYPE_IDS) {
-  const schema = TYPE_SCHEMAS[typeId];
-  if (schema) {
-    (schema as unknown as { fields: FieldDef[] }).fields = [...schema.fields, ...PROJECT_UNIVERSAL_FIELDS(typeId)];
-  }
-}
-
 /** Unknown or future types get the title and Description only, never invented fields. */
 const GENERIC_SCHEMA: TypeSchema = {
   titleLabel: 'Title',
@@ -859,6 +825,13 @@ export function displayValue(field: FieldDef, raw: string): string {
       return 'Unpaid';
     }
     return shown.startsWith(field.prefix) ? shown : `${field.prefix}${shown}`;
+  }
+  // A choice stores a code ("PATENT_PENDING"); readers see its label ("Patent pending").
+  if (field.kind === 'choice' && field.options) {
+    const option = (field.options as readonly (string | ChoiceOption)[]).find(
+      (o): o is ChoiceOption => typeof o === 'object' && o.value === value,
+    );
+    if (option) return option.label;
   }
   if (field.kind === 'url' && field.acceptsEmail && isEmail(value)) return value;
   if (field.kind === 'url') {

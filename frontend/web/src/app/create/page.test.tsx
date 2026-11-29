@@ -644,7 +644,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
         institution: 'IIT Patna',
         domain: 'Agriculture',
         mentor: 'Dr. Rao (IISc)',
-        projectStatus: 'Prototype',
+        projectStage: 'Prototype',
         ip: 'Open source',
         tags: '',
       },
@@ -732,7 +732,7 @@ describe('Per-type fields, as the reference shows them', () => {
       within(screen.getByRole('radiogroup', { name: /IP protection status/ }))
         .getAllByRole('radio')
         .map((r) => (r as HTMLInputElement).value),
-    ).toEqual(['Open source', 'Ready for patent', 'Patented']);
+    ).toEqual(['Open source', 'Patent pending', 'Patented']);
     // The repository link lives only in the shared Code & Document Hub.
     expect(screen.queryByLabelText('Repository / schematics link')).toBeNull();
     expect(screen.getByLabelText('GitHub repository')).toHaveAttribute('type', 'url');
@@ -786,12 +786,12 @@ describe('Per-type fields, as the reference shows them', () => {
     }
   }
 
-  it('asks the ten disclosure points the moment Ready for patent is chosen', async () => {
+  it('asks the ten disclosure points the moment Patent pending is chosen', async () => {
     render(<CreatePostPage />);
     await pickType('UG STEM Project');
     expect(screen.queryByRole('region', { name: 'Patent readiness check' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     const check = await screen.findByRole('region', { name: 'Patent readiness check' });
     for (const label of [
       'Nature of the invention',
@@ -814,7 +814,7 @@ describe('Per-type fields, as the reference shows them', () => {
   it('will not publish a Ready-for-patent post until all ten points are answered', async () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/readiness check/i);
@@ -825,7 +825,7 @@ describe('Per-type fields, as the reference shows them', () => {
   it('advises Open source when almost nothing in the disclosure can be answered', async () => {
     render(<CreatePostPage />);
     await pickType('UG STEM Project');
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     answerReadiness('Not yet');
 
     expect(screen.getByText(/Low patentability as described/)).toBeInTheDocument();
@@ -841,7 +841,7 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     answerReadiness('Yes');
     expect(screen.getByText(/Strong candidate/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to Open source' })).toBeNull();
@@ -862,7 +862,7 @@ describe('Per-type fields, as the reference shows them', () => {
     await pickType('UG STEM Project');
     expect(screen.queryByRole('region', { name: 'Terms and conditions' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     const terms = await screen.findByRole('region', { name: 'Terms and conditions' });
     const box = within(terms).getByRole('checkbox', { name: /owner or authorized representative of the invention\/patent/ });
     expect(box).not.toBeChecked();
@@ -882,7 +882,7 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Patent pending/ }));
     answerReadiness('Yes');
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -1192,7 +1192,7 @@ describe('Per-type fields, as the reference shows them', () => {
       title: 'Saved title',
       body: 'Saved body, long enough to keep.',
       details: {
-        ip: 'Ready for patent',
+        ipProtection: 'PATENT_PENDING',
         patentReadiness: JSON.stringify({ nature: 'yes', field: 'partly', priorArt: 'no' }),
       },
     });
@@ -1200,7 +1200,7 @@ describe('Per-type fields, as the reference shows them', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Next/ })).toBeInTheDocument());
     goToDetails();
 
-    // The check reopens because the draft's IP status says Ready for patent,
+    // The check reopens because the draft's IP status says Patent pending,
     // and each stored answer returns to the radio group that reads it.
     const check = await screen.findByRole('region', { name: 'Patent readiness check' });
     const point = (n: number) =>
@@ -1261,7 +1261,7 @@ describe('Per-type fields, as the reference shows them', () => {
         institution: 'IIT Patna',
         domain: 'Agriculture & drone systems',
         mentor: 'Dr. K. Venkataraman (IISc)',
-        projectStatus: 'Prototype',
+        projectStage: 'Prototype',
         ip: 'Open source',
         teamMembers: 'Rohan Sharma (Mechatronics)',
         tags: 'robotics',

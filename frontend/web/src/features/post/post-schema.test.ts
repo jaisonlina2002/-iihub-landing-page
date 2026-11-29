@@ -117,25 +117,15 @@ describe('Every filled field reaches the published post', () => {
     }
   });
 
-  it('gives PG projects an explicit IP status choice like UG STEM', () => {
-    const pgIp = schemaFor('pg_project').fields.find((f) => f.key === 'ip');
-    expect(pgIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: true }));
-    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
-    expect(pgIp?.options).toEqual(ugIp?.options);
-  });
-
-  it('lets a research paper state IP status without making it mandatory', () => {
-    const paperIp = schemaFor('research_paper').fields.find((f) => f.key === 'ip');
-    expect(paperIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: false }));
-    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
-    expect(paperIp?.options).toEqual(ugIp?.options);
-  });
-
-  it('lets a startup idea state IP status without making it mandatory', () => {
-    const ideaIp = schemaFor('startup_idea').fields.find((f) => f.key === 'ip');
-    expect(ideaIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: false }));
-    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
-    expect(ideaIp?.options).toEqual(ugIp?.options);
+  it('gives every project type the same required IP protection and Content access choices', () => {
+    const ug = schemaFor('ug_stem_project').fields;
+    for (const t of ['pg_project', 'thesis', 'research_paper', 'startup_idea', 'startup_venture', 'problem_statement']) {
+      for (const key of ['ipProtection', 'accessPolicy']) {
+        const f = schemaFor(t).fields.find((x) => x.key === key);
+        expect(f).toEqual(expect.objectContaining({ kind: 'choice', required: true }));
+        expect(f?.options).toEqual(ug.find((x) => x.key === key)?.options);
+      }
+    }
   });
 
   it('keeps a secondary CTA link visible when the primary CTA wins', () => {
@@ -146,13 +136,6 @@ describe('Every filled field reaches the published post', () => {
     expect(view.cta).toEqual({ label: 'Register', href: 'https://register.example/2026' });
     const briefs = view.facts.find((f) => f.key === 'briefs');
     expect(briefs?.value).toBe('briefs.example');
-  });
-
-  it('lets an incorporated venture state IP status without making it mandatory', () => {
-    const ventureIp = schemaFor('startup_venture').fields.find((f) => f.key === 'ip');
-    expect(ventureIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: false }));
-    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
-    expect(ventureIp?.options).toEqual(ugIp?.options);
   });
 
   it('shows a problem brief’s technical constraints and evaluation criteria', () => {
@@ -213,7 +196,7 @@ describe('Event: a venture & innovation event', () => {
 
 describe('Patent record: collected when Patented, shown as public facts', () => {
   const full = {
-    ip: 'Patented',
+    ipProtection: 'PATENTED',
     patentApplicationNumber: '1432/MUMNP/2010',
     patentGrantDate: '2016-04-01',
     patentTitle: 'A method of adapting the procedure for epidermal desensitization',
@@ -221,10 +204,13 @@ describe('Patent record: collected when Patented, shown as public facts', () => 
     patentApplicationStatus: 'Granted',
   };
 
-  it('recognises Patented from either IP key', () => {
-    expect(isPatented({ ip: 'Patented' })).toBe(true);
-    expect(isPatented({ patentStatus: 'PATENTED' })).toBe(true);
-    expect(isPatented({ ip: 'Ready for patent' })).toBe(false);
+  it('recognises Patented from IP protection only', () => {
+    expect(isPatented({ ipProtection: 'PATENTED' })).toBe(true);
+    expect(isPatented({ ipProtection: ' patented ' })).toBe(true);
+    expect(isPatented({ ipProtection: 'PATENT_PENDING' })).toBe(false);
+    // The old keys no longer count.
+    expect(isPatented({ ip: 'Patented' })).toBe(false);
+    expect(isPatented({ patentStatus: 'PATENTED' })).toBe(false);
     expect(isPatented(null)).toBe(false);
   });
 
@@ -248,15 +234,16 @@ describe('Patent record: collected when Patented, shown as public facts', () => 
   });
 
   it('shows nothing for a post that is not patented', () => {
-    expect(patentDetailsOf({ ...full, ip: 'Open source' })).toEqual([]);
+    expect(patentDetailsOf({ ...full, ipProtection: 'OPEN_SOURCE' })).toEqual([]);
     expect(patentDetailsOf(null)).toEqual([]);
   });
 });
 
-describe('Phase 1b universal project fields', () => {
+describe('Standard project fields', () => {
   const PROJECT_TYPES = ['ug_stem_project', 'pg_project', 'thesis', 'research_paper', 'startup_idea', 'startup_venture', 'problem_statement'];
+  const OLD_KEYS = ['projectStatus', 'stage', 'productStage', 'publication', 'ip', 'patentStatus'];
 
-  it('injects the four universal fields into every project type', () => {
+  it('has the four standard fields on every project type', () => {
     for (const t of PROJECT_TYPES) {
       const keys = schemaFor(t).fields.map((f) => f.key);
       expect(keys).toContain('lifecycleStatus');
@@ -283,12 +270,19 @@ describe('Phase 1b universal project fields', () => {
     expect(paper.options).not.toContain('Prototype');
   });
 
-  it('isNdaGatedDetails honours accessPolicy', () => {
+  it('has none of the old per-type status, stage or IP fields', () => {
+    for (const t of PROJECT_TYPES) {
+      const keys = schemaFor(t).fields.map((f) => f.key);
+      for (const old of OLD_KEYS) expect(keys).not.toContain(old);
+    }
+  });
+
+  it('isNdaGatedDetails honours accessPolicy only', () => {
     expect(isNdaGatedDetails({ accessPolicy: 'PUBLIC', ip: 'Ready for patent' })).toBe(false);
     expect(isNdaGatedDetails({ accessPolicy: 'NDA_REQUIRED' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: 'FOO' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: null })).toBe(true);
-    expect(isNdaGatedDetails({ ip: 'Ready for patent' })).toBe(true);
+    expect(isNdaGatedDetails({ ip: 'Ready for patent' })).toBe(false);
   });
 
   // Parity with the API (backend post-visibility.ts PROJECT_STAGES_BY_TYPE and
@@ -304,6 +298,9 @@ describe('Phase 1b universal project fields', () => {
     problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
   };
   const option = (t: string, key: string) => schemaFor(t).fields.find((f) => f.key === key)?.options;
+  // A choice field stores each option's code; compare the codes.
+  const codes = (t: string, key: string) =>
+    (option(t, key) ?? []).map((o) => (typeof o === 'string' ? o : o.value));
 
   it('offers each project type exactly the stages the API accepts for it', () => {
     for (const [t, stages] of Object.entries(API_STAGES)) expect(option(t, 'projectStage')).toEqual(stages);
@@ -311,34 +308,42 @@ describe('Phase 1b universal project fields', () => {
 
   it('offers exactly the lifecycle, IP and access values the API accepts (no RESTRICTED yet)', () => {
     for (const t of PROJECT_TYPES) {
-      expect(option(t, 'lifecycleStatus')).toEqual(['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED']);
-      expect(option(t, 'ipProtection')).toEqual(['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE']);
-      expect(option(t, 'accessPolicy')).toEqual(['PUBLIC', 'NDA_REQUIRED']);
+      expect(codes(t, 'lifecycleStatus')).toEqual(['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED']);
+      expect(codes(t, 'ipProtection')).toEqual(['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE']);
+      expect(codes(t, 'accessPolicy')).toEqual(['PUBLIC', 'NDA_REQUIRED']);
     }
   });
 
-  it('injects each universal field once, keeps the type own fields, and leaves them optional', () => {
+  it('has each standard field once, required, with status + stage just before IP + access', () => {
     for (const t of PROJECT_TYPES) {
       const keys = schemaFor(t).fields.map((f) => f.key);
       for (const k of ['lifecycleStatus', 'projectStage', 'ipProtection', 'accessPolicy']) {
         expect(keys.filter((key) => key === k)).toHaveLength(1);
-        expect(schemaFor(t).fields.find((f) => f.key === k)?.required).toBe(false);
+        expect(schemaFor(t).fields.find((f) => f.key === k)?.required).toBe(true);
       }
-      // The universal fields come after the type's own fields, which stay first.
-      expect(keys.slice(-4)).toEqual(['lifecycleStatus', 'projectStage', 'ipProtection', 'accessPolicy']);
+      const at = keys.indexOf('lifecycleStatus');
+      expect(keys.slice(at, at + 4)).toEqual(['lifecycleStatus', 'projectStage', 'ipProtection', 'accessPolicy']);
+      // The type's own fields are still there.
       expect(keys.length).toBeGreaterThan(4);
     }
   });
 
-  it('gates exactly like the API: explicit policy first, fail closed, legacy only when the key is absent', () => {
+  it('shows the labels, not the stored codes, on a card', () => {
+    const view = cardView('ug_stem_project', { ipProtection: 'PATENT_PENDING', projectStage: 'Testing' });
+    expect(view.badge).toBe('Patent pending');
+    expect(fieldText('ug_stem_project', { lifecycleStatus: 'ON_HOLD' }, 'lifecycleStatus')).toBe('On hold');
+    expect(fieldText('ug_stem_project', { accessPolicy: 'NDA_REQUIRED' }, 'accessPolicy')).toBe('NDA required');
+  });
+
+  it('gates exactly like the API: accessPolicy only, fail closed when present, open when absent', () => {
     expect(isNdaGatedDetails({ accessPolicy: 'public' })).toBe(false);
     expect(isNdaGatedDetails({ accessPolicy: ' nda_required ' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: '' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: '   ' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: 'RESTRICTED' })).toBe(true);
     expect(isNdaGatedDetails({ accessPolicy: 'PUBLIC', patentStatus: 'patented' })).toBe(false);
-    expect(isNdaGatedDetails({ patentStatus: 'patented' })).toBe(true);
-    expect(isNdaGatedDetails({ ip: 'Open source' })).toBe(false);
+    expect(isNdaGatedDetails({ patentStatus: 'patented' })).toBe(false);
+    expect(isNdaGatedDetails({ ip: 'Ready for patent' })).toBe(false);
     expect(isNdaGatedDetails({})).toBe(false);
     // ipProtection alone does not gate, as on the API.
     expect(isNdaGatedDetails({ ipProtection: 'PATENTED' })).toBe(false);

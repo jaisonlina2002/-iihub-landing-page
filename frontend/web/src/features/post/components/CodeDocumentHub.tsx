@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { FeedPost, NdaState } from "@/features/feed/api/feed";
-import type { PatentStatus } from "@/features/post/autofill/autofill";
+import { isNdaGatedDetails } from "@/features/post/post-schema";
 import { fetchCreditState } from "@/features/wallet/credits";
 import {
   ndaRecordFor,
@@ -29,10 +29,11 @@ import { displayMessage } from "@shared/api/user-message";
  *   Hardware demo       an embedded player for demoVideoUrl (YouTube, Vimeo,
  *                       Google Drive, or a direct .mp4/.webm), else a link
  *
- * Patent handling (patentStatus in the post's details):
- *   READY_FOR_PATENT  yellow badge  ┐ locked for everyone except the author
- *   PATENTED          red badge     ┘ until they sign the NDA (2 tokens)
- *   OPEN / NONE / missing         open
+ * Protection (the post's details):
+ *   accessPolicy NDA_REQUIRED   locked for everyone except the author until
+ *                               they sign the NDA (the server's `gated`)
+ *   ipProtection badge          Patent pending (yellow), Patented (red),
+ *                               Trade secret (grey); other values no badge
  *
  * The lock's "Sign NDA to Unlock" opens the digital signature modal: it
  * reads the live wallet balance, needs the full legal name, verifies at
@@ -49,41 +50,37 @@ import { displayMessage } from "@shared/api/user-message";
 
 export const NDA_TOKEN_COST = 2;
 
-const STATUS_COPY: Record<Exclude<PatentStatus, "NONE">, { label: string; badge: string }> = {
-  READY_FOR_PATENT: { label: "Ready for Patent", badge: "border-amber-300 bg-amber-50 text-amber-800" },
-  PATENTED: { label: "Patented", badge: "border-rose-300 bg-rose-50 text-rose-700" },
-};
+/** The IP protection values that get a badge on the hub. */
+export type IpBadge = "PATENT_PENDING" | "PATENTED" | "TRADE_SECRET";
 
-/** The lock's label when the create form's `ip` value gated the post (no hub patentStatus). */
-const IP_LABELS: Record<string, string> = {
-  "ready for patent": "Ready for Patent",
-  patented: "Patented",
+const BADGE_COPY: Record<IpBadge, { label: string; badge: string }> = {
+  PATENT_PENDING: { label: "Patent pending", badge: "border-amber-300 bg-amber-50 text-amber-800" },
+  PATENTED: { label: "Patented", badge: "border-rose-300 bg-rose-50 text-rose-700" },
+  TRADE_SECRET: { label: "Trade secret", badge: "border-slate-300 bg-slate-50 text-slate-700" },
 };
 
 /**
- * What a locked card calls this post's protection: the hub's patent status
- * when it has one, else the create form's `ip` field, else a plain
- * "IP Protected". Shared with the post detail's lock (objective #5).
+ * What a locked card calls this post's protection: its IP protection when it
+ * has a badge, else a plain "IP Protected". Shared with the post detail's lock
+ * (objective #5).
  */
 export function ndaLabelOf(details: unknown): string {
-  const record = (details ?? {}) as Record<string, unknown>;
-  const status = patentStatusOf(record);
-  if (status !== "NONE") return STATUS_COPY[status].label;
-  const ip = str(record["ip"]).toLowerCase();
-  return IP_LABELS[ip] ?? "IP Protected";
+  const badge = ipBadgeOf(details);
+  return badge ? BADGE_COPY[badge].label : "IP Protected";
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
 const isHttp = (v: string) => /^https?:\/\/\S+$/i.test(v);
 
-export function patentStatusOf(details: unknown): PatentStatus {
-  const raw = str((details as Record<string, unknown> | null | undefined)?.patentStatus).toUpperCase();
-  return raw === "READY_FOR_PATENT" || raw === "PATENTED" ? raw : "NONE";
+/** The post's IP protection when it gets a badge, else null. */
+export function ipBadgeOf(details: unknown): IpBadge | null {
+  const raw = str((details as Record<string, unknown> | null | undefined)?.ipProtection).toUpperCase();
+  return raw in BADGE_COPY ? (raw as IpBadge) : null;
 }
 
-export function PatentBadge({ status }: { status: PatentStatus }) {
-  if (status === "NONE") return null;
-  const copy = STATUS_COPY[status];
+export function PatentBadge({ status }: { status: IpBadge | null }) {
+  if (!status) return null;
+  const copy = BADGE_COPY[status];
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${copy.badge}`}>
       <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -360,7 +357,7 @@ export default function CodeDocumentHub({
   onSignNda?: (signature: string) => Promise<void>;
 }) {
   const details = (post.details ?? {}) as Record<string, unknown>;
-  const status = patentStatusOf(details);
+  const status = ipBadgeOf(details);
   const [signed, setSigned] = useState(false);
   const [deducted, setDeducted] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
@@ -394,9 +391,8 @@ export default function CodeDocumentHub({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post.id]);
 
-  // The server's `gated` (both IP keys) is authoritative when present; the
-  // local patentStatus check is the older server's fallback.
-  const gated = post.gated ?? status !== "NONE";
+  // The server's `gated` is authoritative; without it, the same accessPolicy rule here.
+  const gated = post.gated ?? isNdaGatedDetails(details);
   const serverKnows = serverState !== undefined;
   const unlocked = !gated ||
     post.mine === true ||
@@ -458,7 +454,7 @@ export default function CodeDocumentHub({
     const waiting = serverKnows && serverState === "pending";
     return (
       <div className="space-y-2">
-        {status !== "NONE" ? <PatentBadge status={status} /> : null}
+        <PatentBadge status={status} />
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-white p-5 text-center">
           <svg viewBox="0 0 24 24" className="h-6 w-6 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />

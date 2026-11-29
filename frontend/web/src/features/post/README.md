@@ -12,7 +12,7 @@ Writing and showing a post: the post card, drafts, attachments, documents, NDAs,
 | `api.ts` | Client for the posts service's drafts and publish routes (`/api/posts`, see docs/features/post-drafts-publish.md). |
 | `drafts.ts` | Small helpers for post drafts. |
 | `nda.ts` | The viewer's NDA record for a post, and the author's edited repository URLs, kept in this browser until the posts API can hold them. |
-| `patent-readiness.ts` | The ten points of the Invention Disclosure Form, asked when an author marks a project "Ready for patent". |
+| `patent-readiness.ts` | The ten points of the Invention Disclosure Form, asked when an author sets IP protection to Patent pending. |
 | `post-form.ts` | Exports `POST_TYPE_DISPLAY_ORDER`, `sortCatalogTypes`, `PostTypeConfig`, `POST_TYPE_CONFIG`, `configFor`... |
 | `post-schema.ts` | Exports `FieldKind`, `ChoiceOption`, `FieldDef`, `PATENT_DETAIL_FIELDS`, `isPatented`... |
 | `types.ts` | The 16 post types as the screens name them, and the codes the posts service stores (`POST_TYPE_CODES` in the backend). |

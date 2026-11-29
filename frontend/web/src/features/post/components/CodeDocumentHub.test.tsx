@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { recordNdaSignature } from '@/features/post/nda';
-import CodeDocumentHub, { patentStatusOf, videoEmbed } from './CodeDocumentHub';
+import CodeDocumentHub, { ipBadgeOf, videoEmbed } from './CodeDocumentHub';
 
 const links = {
   documentPdfUrl: 'https://files.example.test/soil-report.pdf',
@@ -33,7 +33,7 @@ async function openNdaModal(balance = process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANC
 
 describe('CodeDocumentHub: open projects', () => {
   it('shows the watermarked PDF card, both repositories and an embedded demo, with no lock', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'NONE' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'NONE' })} />);
     expect(screen.queryByText(/is Protected/)).toBeNull();
     // The PDF arrives as "{title}.pdf" behind the preview card's badge.
     expect(screen.getByText('Soil sensors.pdf')).toBeInTheDocument();
@@ -55,26 +55,26 @@ describe('CodeDocumentHub: open projects', () => {
 });
 
 describe('CodeDocumentHub: patent protection', () => {
-  it('locks a Ready for Patent project for others, with a yellow badge and the NDA text', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'READY_FOR_PATENT' })} />);
+  it('locks a patent-pending project for others, with a yellow badge and the NDA text', () => {
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING' })} />);
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
     expect(screen.getByText(/Sign a digital NDA \(costs 2 tokens\)/)).toBeInTheDocument();
     expect(
       screen.getByText(/reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video/),
     ).toBeInTheDocument();
     // The badge comes first; the explanation names the status again.
-    expect(screen.getAllByText('Ready for Patent')[0].className).toMatch(/amber/);
+    expect(screen.getAllByText('Patent pending')[0].className).toMatch(/amber/);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.queryByTitle(/Demo video/)).toBeNull();
   });
 
   it('marks a Patented project with a red badge', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     expect(screen.getAllByText('Patented')[0].className).toMatch(/rose/);
   });
 
   it('offers the signature flow instead of a disabled button, and opens the modal', async () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     const button = screen.getByRole('button', { name: 'Sign NDA to Unlock' });
     expect(button).toBeEnabled();
     fireEvent.click(button);
@@ -91,7 +91,7 @@ describe('CodeDocumentHub: patent protection', () => {
   });
 
   it('requires a full legal name before it signs anything', async () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     await openNdaModal();
     fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -102,7 +102,7 @@ describe('CodeDocumentHub: patent protection', () => {
 
   it('warns when the wallet holds fewer than 2 tokens', async () => {
     process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE = '1';
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'READY_FOR_PATENT' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING' })} />);
     await openNdaModal('1');
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
@@ -115,7 +115,7 @@ describe('CodeDocumentHub: patent protection', () => {
   });
 
   it('unlocks after a signature the local ledger records, deducting the 2 tokens', async () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     await openNdaModal();
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
@@ -134,7 +134,7 @@ describe('CodeDocumentHub: patent protection', () => {
   });
 
   it('stays unlocked across a reload of this browser (the signing is on record)', async () => {
-    const first = render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    const first = render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     await openNdaModal();
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
@@ -143,27 +143,27 @@ describe('CodeDocumentHub: patent protection', () => {
     await screen.findByText('Unlocked with your NDA.');
     first.unmount();
 
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} />);
     expect(screen.queryByText(/is Protected/)).toBeNull();
     expect(screen.getByText('Unlocked with your NDA.')).toBeInTheDocument();
     expect(screen.getByText('2 tokens deducted from your wallet ledger.')).toBeInTheDocument();
   });
 
   it('opens for the author without any NDA', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' }, true)} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' }, true)} />);
     expect(screen.queryByText(/is Protected/)).toBeNull();
     expect(screen.getByText('Visible to you as the author.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /GitHub Repo/ })).toBeInTheDocument();
   });
 
   it('opens for a viewer the server says has signed', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} ndaSigned />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} ndaSigned />);
     expect(screen.getByText('Unlocked with your NDA.')).toBeInTheDocument();
   });
 
   it('unlocks after a successful server signature, and shows the server’s error otherwise', async () => {
     const fail = jest.fn().mockRejectedValueOnce(new Error('Not enough tokens: signing needs 2.'));
-    const { unmount } = render(<CodeDocumentHub post={post({ ...links, patentStatus: 'PATENTED' })} onSignNda={fail} />);
+    const { unmount } = render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENTED' })} onSignNda={fail} />);
     await openNdaModal();
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
@@ -174,7 +174,7 @@ describe('CodeDocumentHub: patent protection', () => {
     unmount();
 
     const ok = jest.fn().mockResolvedValue(undefined);
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'READY_FOR_PATENT' })} onSignNda={ok} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'PATENT_PENDING' })} onSignNda={ok} />);
     await openNdaModal();
     fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
       target: { value: 'Ada Lovelace' },
@@ -189,7 +189,7 @@ describe('CodeDocumentHub: patent protection', () => {
 
 describe('CodeDocumentHub: author repository anchors', () => {
   it('lets the author edit and save the repository URLs', async () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'NONE' }, true)} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'NONE' }, true)} />);
     expect(screen.getByText(/Adjust repository anchors/)).toBeInTheDocument();
     const github = screen.getByLabelText('GitHub Link');
     expect(github).toHaveValue(links.githubRepoUrl);
@@ -209,7 +209,7 @@ describe('CodeDocumentHub: author repository anchors', () => {
   });
 
   it('refuses a link that is not http(s)', () => {
-    render(<CodeDocumentHub post={post({ ...links, patentStatus: 'NONE' }, true)} />);
+    render(<CodeDocumentHub post={post({ ...links, ipProtection: 'NONE' }, true)} />);
     fireEvent.change(screen.getByLabelText('Google Drive Link'), { target: { value: 'javascript:alert(1)' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Repo URLs' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Links must start with https://.');
@@ -219,7 +219,7 @@ describe('CodeDocumentHub: author repository anchors', () => {
 
 describe('CodeDocumentHub: the server-authority NDA gate (objective #5)', () => {
   /** A gated post whose server carries the viewer's state; the local record says nothing. */
-  const serverPost = (ndaState?: 'none' | 'pending' | 'revoked' | 'approved' | 'owner', details: Record<string, string> = { ...links, ip: 'Ready for patent' }) => ({
+  const serverPost = (ndaState?: 'none' | 'pending' | 'revoked' | 'approved' | 'owner', details: Record<string, string> = { ...links, ipProtection: 'PATENT_PENDING' }) => ({
     id: 'p1',
     title: 'Soil sensors',
     details,
@@ -296,18 +296,19 @@ describe('CodeDocumentHub: the server-authority NDA gate (objective #5)', () => 
   });
 
   it('an older server (no gated/ndaState) keeps the local ledger path untouched', async () => {
-    render(<CodeDocumentHub post={{ id: 'p1', title: 'Soil sensors', details: { ...links, patentStatus: 'PATENTED' } }} />);
+    render(<CodeDocumentHub post={{ id: 'p1', title: 'Soil sensors', details: { ...links, ipProtection: 'PATENTED' } }} />);
     expect(screen.getByText(/costs 2 tokens/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign NDA to Unlock' })).toBeInTheDocument();
   });
 });
 
 describe('helpers', () => {
-  it('reads the patent status defensively', () => {
-    expect(patentStatusOf({ patentStatus: 'patented' })).toBe('PATENTED');
-    expect(patentStatusOf({ patentStatus: 'READY_FOR_PATENT' })).toBe('READY_FOR_PATENT');
-    expect(patentStatusOf({ patentStatus: 'maybe' })).toBe('NONE');
-    expect(patentStatusOf(null)).toBe('NONE');
+  it('reads the IP badge defensively', () => {
+    expect(ipBadgeOf({ ipProtection: 'PATENTED' })).toBe('PATENTED');
+    expect(ipBadgeOf({ ipProtection: 'PATENT_PENDING' })).toBe('PATENT_PENDING');
+    expect(ipBadgeOf({ ipProtection: 'TRADE_SECRET' })).toBe('TRADE_SECRET');
+    expect(ipBadgeOf({ ipProtection: 'NONE' })).toBeNull();
+    expect(ipBadgeOf(null)).toBeNull();
   });
 
   it('embeds only known video hosts and direct video files', () => {

@@ -128,7 +128,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
         title: `Protected ${suffix}`,
         body: 'The sensitive technical description.',
         details: {
-          ip: 'Ready for patent',
+          accessPolicy: 'NDA_REQUIRED',
           institution: 'IIT Bombay',
           githubRepoUrl: 'https://github.example/secret-repo',
         },
@@ -148,7 +148,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
         status: 'published',
         title: `Open ${suffix}`,
         body: 'An ordinary open-source project.',
-        details: { ip: 'Open source' },
+        details: { accessPolicy: 'PUBLIC' },
         publishedAt: new Date(Date.now() + 1 * 3600_000),
       },
       select: { id: true },
@@ -157,7 +157,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
     postIds.push(openId);
 
     // Event is in Ventures & Innovation but is NOT an NDA category: even a
-    // stray "Ready for patent" value must never gate it.
+    // stray accessPolicy NDA_REQUIRED must never gate it.
     const eventPost = await prisma.post.create({
       data: {
         authorId: owner.userId,
@@ -167,7 +167,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
         status: 'published',
         title: `Demo Day ${suffix}`,
         body: 'A public demo day announcement.',
-        details: { ip: 'Ready for patent', registerLink: 'https://example.test/register' },
+        details: { accessPolicy: 'NDA_REQUIRED', registerLink: 'https://example.test/register' },
         publishedAt: new Date(Date.now() + 30 * 60_000),
       },
       select: { id: true },
@@ -216,7 +216,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
       expect(body.post.attachments).toEqual([]);
       // Card facts stay; the link straight to the repository does not.
       expect(body.post.details).toEqual({
-        ip: 'Ready for patent',
+        accessPolicy: 'NDA_REQUIRED',
         institution: 'IIT Bombay',
       });
     });
@@ -247,7 +247,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
       expect(body.post.ndaState).toBe('none');
       expect(body.post.body).toBe('A public demo day announcement.');
       expect(body.post.details).toEqual({
-        ip: 'Ready for patent',
+        accessPolicy: 'NDA_REQUIRED',
         registerLink: 'https://example.test/register',
       });
 
@@ -347,7 +347,7 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
       expect(detail.body.post.ndaState).toBe('approved');
       expect(detail.body.post.body).toBe('The sensitive technical description.');
       expect(detail.body.post.details).toEqual({
-        ip: 'Ready for patent',
+        accessPolicy: 'NDA_REQUIRED',
         institution: 'IIT Bombay',
         githubRepoUrl: 'https://github.example/secret-repo',
       });

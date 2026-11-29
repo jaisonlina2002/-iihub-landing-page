@@ -119,7 +119,7 @@ export function visiblePostSql(scope: ViewerScope, sql: typeof Prisma.sql): Pris
  * Only posts in these two categories can be put behind an NDA: Academic &
  * Research and Ventures & Innovation. Event, the Talent/Opportunity roles and
  * the Ecosystem types (hackathons, competitions, funding, lab resources) are
- * never gated - even if a stray `ip` value says "Ready for patent". This keeps
+ * never gated - even if a stray `accessPolicy` says NDA_REQUIRED. This keeps
  * NDA protection on the IP-bearing work (projects, research, startups) and
  * off public notices and events.
  */
@@ -134,20 +134,6 @@ const NDA_POST_TYPES = new Set([
   'startup_venture',
   'problem_statement',
 ]);
-
-/**
- * The IP statuses that put a post's body and files behind an NDA (project
- * plan objective #5: "All IP-sensitive content NDA-gated, never publicly
- * accessible"). Two keys carry the status because the create form writes
- * `ip` ("Ready for patent") and the hub/autofill writes `patentStatus`
- * ("READY_FOR_PATENT"); a post may carry either or both. Anything else -
- * including an absent or malformed value - is not gated, and a gated post
- * stays visible as a card: only its body, excerpt and files are withheld.
- *
- * The rule lives here with canViewPublished so feed visibility has one home.
- */
-const GATED_IP_VALUES = new Set(['ready for patent', 'patented']);
-const GATED_PATENT_VALUES = new Set(['ready_for_patent', 'patented']);
 
 export const LIFECYCLE_STATUSES = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
 export type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
@@ -190,26 +176,23 @@ export function isProjectStageValid(postType: string, value: unknown): boolean {
 }
 
 /**
- * NDA gating (Phase 1a). New-format records carry `accessPolicy`; legacy
- * records do not. Presence of the `accessPolicy` key makes the record new-format
- * and `accessPolicy` authoritative (fail-closed on invalid/missing/empty).
+ * The NDA rule (project plan objective #5: "All IP-sensitive content
+ * NDA-gated, never publicly accessible"), the one place it lives. A project
+ * post's `details.accessPolicy` decides: "PUBLIC" (any case, trimmed) is open,
+ * anything else that is present - NDA_REQUIRED, an unknown value, null, empty
+ * or whitespace - is gated (fail closed). A post without the key is public;
+ * existing posts were given the key by the 20261130000000 migration from the
+ * older ip / patentStatus fields. IP protection never decides access by itself.
+ * A gated post stays visible as a card: only its body, excerpt and files are
+ * withheld. posts.search_tsv applies the same rule in SQL.
  */
 export function isNdaGated(postType: string, details: unknown): boolean {
   if (!NDA_POST_TYPES.has(postType)) return false;
   if (!details || typeof details !== 'object' || Array.isArray(details)) return false;
   const record = details as Record<string, unknown>;
-  if (Object.prototype.hasOwnProperty.call(record, 'accessPolicy')) {
-    const v = typeof record['accessPolicy'] === 'string' ? record['accessPolicy'].trim().toLowerCase() : '';
-    if (v === 'nda_required') return true;
-    if (v === 'public') return false;
-    // invalid / null / empty / whitespace -> fail closed
-    return true;
-  }
-  // legacy fallback
-  const ip = typeof record['ip'] === 'string' ? record['ip'].trim().toLowerCase() : '';
-  if (GATED_IP_VALUES.has(ip)) return true;
-  const patent = typeof record['patentStatus'] === 'string' ? record['patentStatus'].trim().toLowerCase() : '';
-  return GATED_PATENT_VALUES.has(patent);
+  if (!Object.prototype.hasOwnProperty.call(record, 'accessPolicy')) return false;
+  const v = typeof record['accessPolicy'] === 'string' ? record['accessPolicy'].trim().toLowerCase() : '';
+  return v !== 'public';
 }
 
 /** True when a post type belongs to a category that may carry an NDA. */

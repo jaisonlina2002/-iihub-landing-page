@@ -46,6 +46,7 @@ import {
   IP_CONSENT_TEXT,
   IP_CONSENT_VERSION,
   IP_INDEPENDENCE_NOTICE,
+  IP_SUGGESTS_NDA,
   isNdaGatedDetails,
   isPatented as recordIsPatented,
   PATENT_DETAIL_FIELDS,
@@ -70,7 +71,7 @@ import NotifyStudentsPanel, { notifyPayload, type NotifyChoice } from "@/feature
 import AudienceChoice, { type PostAudience } from "@/features/post/components/create/AudienceChoice";
 
 /** The Code & Document Hub inputs, in the order the form shows them. */
-const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [
+const HUB_LINKS: readonly { key: HubKey; label: string; placeholder: string }[] = [
   { key: "documentPdfUrl", label: "Research document (PDF link)", placeholder: "https://…/report.pdf" },
   { key: "githubRepoUrl", label: "GitHub repository", placeholder: "https://github.com/your-team/project" },
   { key: "googleDriveUrl", label: "Google Drive folder", placeholder: "https://drive.google.com/drive/folders/…" },
@@ -82,7 +83,6 @@ const HUB_LABEL: Record<HubKey, string> = {
   githubRepoUrl: "GitHub repository",
   googleDriveUrl: "Google Drive folder",
   demoVideoUrl: "Demo video",
-  patentStatus: "Patent status",
 };
 
 const isHttpUrl = (v: string) => /^https?:\/\/\S+$/i.test(v);
@@ -470,7 +470,8 @@ function CreatePostForm() {
   // Slide 2 holds the basics up to Project status; slide 3 starts at IP status.
   // Types without an IP field put required fields first so step 2 holds all
   // required fields that fit, and optional fields move to step 3.
-  const ipIndex = formCfg.fields.findIndex((f) => f.key === "ip");
+  // Project types start step 3 at IP protection.
+  const ipIndex = formCfg.fields.findIndex((f) => f.key === "ipProtection");
   const requiredFields = formCfg.fields.filter((f) => f.required);
   const optionalFields = formCfg.fields.filter((f) => !f.required);
   const allRequired = requiredFields.length === formCfg.fields.length;
@@ -508,14 +509,14 @@ function CreatePostForm() {
   const showPatent = category === "research" || category === "venture";
   // When the chosen IP status is "Patented", collect the structured patent
   // record (application number, grant date, title, patent number, status).
-  // Phase 1c: also honour the new ipProtection field (backward compatible).
-  const patented = recordIsPatented(values) || (values.ipProtection ?? '').trim() === 'PATENTED';
-  // "Ready for patent" asks the ten disclosure points before the post goes
-  // out; the answers are scored and can advise an open-source post instead.
-  const readyForPatent = showPatent && ((values.ip ?? "").trim() === "Ready for patent" || (values.ipProtection ?? "").trim() === 'PATENT_PENDING');
+  // IP protection "Patented" collects the structured patent record.
+  const patented = recordIsPatented(values);
+  // "Patent pending" asks the ten disclosure points before the post goes out;
+  // the answers are scored and can advise an open-source post instead.
+  const readyForPatent = showPatent && (values.ipProtection ?? "").trim() === "PATENT_PENDING";
   const readiness = patentReadinessOf(values);
   const readinessScore = scorePatentReadiness(readiness);
-  // Ready for patent or Patented puts the post behind the NDA, and its owner
+  // Content access "NDA required" puts the post behind the NDA, and its owner
   // must confirm ownership and consent to publishing before it goes out (the
   // server refuses it otherwise). A draft can be saved unticked.
   const ndaGated = showPatent && isNdaGatedDetails(values);
@@ -530,10 +531,17 @@ function CreatePostForm() {
   }
 
   function setValue(key: string, value: string) {
-    setValuesByType((previous) => ({
-      ...previous,
-      [typeId]: { ...previous[typeId], [key]: value },
-    }));
+    setValuesByType((previous) => {
+      const current = previous[typeId] ?? {};
+      const next = { ...current, [key]: value };
+      // Patent pending, Patented and Trade secret usually go behind an NDA:
+      // suggest it when access has not been chosen yet. The author can still
+      // pick Public; nothing is forced.
+      if (key === "ipProtection" && IP_SUGGESTS_NDA.has(value) && !(current.accessPolicy ?? "").trim()) {
+        next.accessPolicy = "NDA_REQUIRED";
+      }
+      return { ...previous, [typeId]: next };
+    });
     setDetailErrs((previous) => {
       if (!previous[key]) return previous;
       const rest = { ...previous };
@@ -543,7 +551,7 @@ function CreatePostForm() {
     // Editing the type's own long-form field also resolves the shared
     // description rule, so its stale message disappears as soon as they type.
     if (bodyField && key === bodyField) clearField("description");
-    if (key === "ip" || key.startsWith("patentReadiness.")) setReadinessErr(null);
+    if (key === "ipProtection" || key.startsWith("patentReadiness.")) setReadinessErr(null);
   }
 
   function clearField(field: ComposerField) {
@@ -592,10 +600,7 @@ function CreatePostForm() {
     offer("title", formCfg.titleLabel || "Title", found.title);
     for (const field of fields) offer(field.key, field.label, found.fields[field.key]);
     offer("body", "Description", found.body);
-    for (const key of HUB_KEYS) {
-      if (key === "patentStatus" && !showPatent) continue;
-      offer(key, HUB_LABEL[key], found.hub[key]);
-    }
+    for (const key of HUB_KEYS) offer(key, HUB_LABEL[key], found.hub[key]);
     const foundTags = found.tags.join(", ");
     const fillTags = foundTags !== "" && tags.trim() === "";
     if (fillTags) filled.push("Tags");
@@ -703,7 +708,6 @@ function CreatePostForm() {
   function detailsFor(): Record<string, string> {
     const hub: Record<string, string> = {};
     for (const key of HUB_KEYS) {
-      if (key === "patentStatus" && !showPatent) continue;
       const v = (values[key] ?? "").trim();
       if (v) hub[key] = v;
     }
@@ -1302,7 +1306,7 @@ function CreatePostForm() {
             ) : null}
 
             {/* Patent readiness - the ten points of the invention disclosure
-                form, asked the moment "Ready for patent" is chosen. The live
+                form, asked the moment "Patent pending" is chosen. The live
                 score advises open source when almost nothing can be answered. */}
             {/* The post's pictures: up to 5, in order, with captions and alt text.
                 Uploaded as pictures, so the server re-encodes them and removes
@@ -1430,7 +1434,7 @@ function CreatePostForm() {
                     {readinessScore.verdict === "low" ? (
                       <button
                         type="button"
-                        onClick={() => setValue("ip", "Open source")}
+                        onClick={() => setValue("ipProtection", "OPEN_SOURCE")}
                         className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                       >
                         Switch to Open source
@@ -1593,7 +1597,7 @@ function CreatePostForm() {
               </section>
             ) : null}
 
-            {/* Terms for an NDA-gated post (Ready for patent or Patented): the
+            {/* Terms for an NDA-gated post (Content access: NDA required): the
                 owner confirms ownership and consents to publishing, and sees
                 that the platform is not the patent office. Publish needs the tick. */}
             {step === 3 && selectedType && ndaGated ? (

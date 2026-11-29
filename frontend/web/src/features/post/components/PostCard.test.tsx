@@ -162,7 +162,7 @@ describe('PostCard: a published post drawn by its type', () => {
   });
 
   it('draws a venture with its stage stepper, the current stage marked', () => {
-    card({ postType: 'startup_venture', details: { productStage: 'Pilot', funding: 'Seed', team: '9', location: 'Pune' } });
+    card({ postType: 'startup_venture', details: { projectStage: 'Pilot', funding: 'Seed', team: '9', location: 'Pune' } });
     const steps = within(screen.getByRole('list', { name: 'Stage' })).getAllByRole('listitem');
     expect(steps.map((s) => s.textContent)).toEqual(['Alpha', 'Pilot', 'Commercial']);
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
@@ -237,7 +237,7 @@ describe('PostCard: the left profile drawer', () => {
       institution: 'IIT Patna',
       domain: 'Agriculture and drone systems',
       mentor: 'Dr. K. Venkataraman (IISc)',
-      projectStatus: 'Prototype',
+      projectStage: 'Prototype',
       ip: 'Open source',
       teamMembers: 'Rohan Sharma (Mechatronics, IIT Patna), Vikram Malhotra',
     },
@@ -340,7 +340,7 @@ describe('PostCard: the mentor pill and the Team Project badge', () => {
       institution: 'IIT Patna',
       domain: 'Agriculture and drone systems',
       mentor: 'Dr. K. Venkataraman (IISc)',
-      projectStatus: 'Prototype',
+      projectStage: 'Prototype',
       teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra',
     },
   };
@@ -585,7 +585,7 @@ describe('PostCard: the five-tab workspace', () => {
     open.unmount();
 
     // Patented and not the author's: the padlock, no links.
-    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, patentStatus: 'PATENTED' } });
+    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, ipProtection: 'PATENTED' } });
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
     expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
     expect(within(screen.getByRole('tabpanel')).queryAllByRole('link')).toHaveLength(0);

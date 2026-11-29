@@ -28,7 +28,7 @@ const post = (over: Partial<PostDetail> = {}) =>
     tags: [],
     publishedAt: '2026-11-10T10:00:00.000Z',
     author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
-    details: { ip: 'Ready for patent', institution: 'IIT Bombay' },
+    details: { ipProtection: 'PATENT_PENDING', institution: 'IIT Bombay' },
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
     attachments: [],
     gated: true,

@@ -101,7 +101,7 @@ export interface Look {
 }
 
 export const LOOKS: Record<string, Look> = {
-  ug_stem_project: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
+  ug_stem_project: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ipProtection") ? `IP: ${f("ipProtection")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   pg_project: { avatar: "bg-[#1E1B4B] text-white", square: false, button: "primary", pill: { tone: "indigo", icon: "chip", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
   thesis: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
   research_paper: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
@@ -485,10 +485,10 @@ export default function PostCard({
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
               </span>
-            ) : f("ip") ? (
+            ) : f("ipProtection") ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <Lock className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                IP: {f("ip")}
+                IP: {f("ipProtection")}
               </span>
             ) : pillText ? (
               <span
