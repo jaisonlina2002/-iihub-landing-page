@@ -118,7 +118,8 @@ const make = (posts: PostRow[], attachments: AttachmentRow[]) => {
     institutionMember: { findMany: async () => [] },
   };
   const access = { canManage: jest.fn(async () => false) };
-  const storage = { read: jest.fn(async () => streamOf(png)) };
+  // Parameters typed so toHaveBeenCalledWith(area, ref) type-checks.
+  const storage = { read: jest.fn(async (_area: string, _ref: string) => streamOf(png)) };
   const attachmentsService = new PostAttachmentsService(prisma as never, access as never, storage as never);
   const displaySpy = jest.spyOn(attachmentsService, 'displayForFeed');
   const nda = {
@@ -253,7 +254,7 @@ describe('public preview image: what is refused (null -> 404)', () => {
 
 describe('public preview route: direct endpoint manipulation', () => {
   const makeController = (result: unknown) => {
-    const feed = { publicPreviewImage: jest.fn(async () => result) };
+    const feed = { publicPreviewImage: jest.fn(async (_postId: string, _width: number) => result) };
     const controller = new FeedController(feed as never, {} as never);
     const response = { set: jest.fn() };
     return { feed, controller, response };
