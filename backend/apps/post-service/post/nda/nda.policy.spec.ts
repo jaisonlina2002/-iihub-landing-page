@@ -1,6 +1,17 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { hasIpConsent, IP_CONSENT_VERSION, isNdaEligibleType, isNdaGated, PROTECTED_DETAIL_KEYS } from '../../../feed-service/posts/post-visibility';
+import {
+  hasIpConsent,
+  IP_CONSENT_VERSION,
+  isAccessPolicyValid,
+  isIpProtectionValid,
+  isLifecycleStatusValid,
+  isNdaEligibleType,
+  isNdaGated,
+  isProjectStageValid,
+  PROTECTED_DETAIL_KEYS,
+  validStagesForType,
+} from '../../../feed-service/posts/post-visibility';
 import { publicDetails, lockedDetails } from '../../../feed-service/posts/feed.service';
 import {
   maySignNda,
@@ -130,5 +141,80 @@ describe('hasIpConsent - the owner consent box on a gated post', () => {
     expect(hasIpConsent({})).toBe(false);
     expect(hasIpConsent(null)).toBe(false);
     expect(publicDetails({ ip: 'Ready for patent', ipPublicationConsent: IP_CONSENT_VERSION })).toEqual({ ip: 'Ready for patent' });
+  });
+});
+
+describe('isNdaGated - Phase 1a accessPolicy precedence', () => {
+  const RESEARCH = 'ug_stem_project';
+
+  it('explicit PUBLIC overrides legacy patent restrictions', () => {
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC', ip: 'Ready for patent' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'PUBLIC', patentStatus: 'PATENTED' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'public', ip: 'Ready for patent' })).toBe(false);
+  });
+
+  it('explicit NDA_REQUIRED enforces NDA gating', () => {
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'NDA_REQUIRED' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'nda_required', ip: 'Open source' })).toBe(true);
+  });
+
+  it('null/empty/whitespace/invalid accessPolicy fails closed', () => {
+    expect(isNdaGated(RESEARCH, { accessPolicy: null })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: '' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: '   ' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { accessPolicy: 'FOO' })).toBe(true);
+  });
+
+  it('missing accessPolicy uses legacy fallback', () => {
+    expect(isNdaGated(RESEARCH, { ip: 'Ready for patent' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { ip: 'Open source', patentStatus: 'PATENTED' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { ip: 'Open source' })).toBe(false);
+  });
+
+  it('legacy posts preserve previous behaviour', () => {
+    expect(isNdaGated(RESEARCH, { patentStatus: 'READY_FOR_PATENT' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { patentStatus: 'NONE' })).toBe(false);
+    expect(isNdaGated(RESEARCH, {})).toBe(false);
+  });
+
+  it('non-NDA-eligible types are never gated', () => {
+    expect(isNdaGated('event', { accessPolicy: 'NDA_REQUIRED' })).toBe(false);
+  });
+});
+
+describe('Phase 1a validation helpers', () => {
+  it('validates lifecycle statuses', () => {
+    expect(isLifecycleStatusValid('IN_PROGRESS')).toBe(true);
+    expect(isLifecycleStatusValid('FOO')).toBe(false);
+    expect(isLifecycleStatusValid(null)).toBe(false);
+  });
+
+  it('validates IP protection values', () => {
+    expect(isIpProtectionValid('PATENTED')).toBe(true);
+    expect(isIpProtectionValid('FOO')).toBe(false);
+    expect(isIpProtectionValid(null)).toBe(false);
+  });
+
+  it('validates access policy values', () => {
+    expect(isAccessPolicyValid('PUBLIC')).toBe(true);
+    expect(isAccessPolicyValid('NDA_REQUIRED')).toBe(true);
+    expect(isAccessPolicyValid('RESTRICTED')).toBe(false);
+    expect(isAccessPolicyValid('FOO')).toBe(false);
+  });
+
+  it('validates stages per post type', () => {
+    expect(isProjectStageValid('ug_stem_project', 'Prototype')).toBe(true);
+    expect(isProjectStageValid('ug_stem_project', 'Published')).toBe(false);
+    expect(isProjectStageValid('event', 'Idea')).toBe(false);
+    expect(validStagesForType('ug_stem_project')).toContain('Testing');
+    expect(validStagesForType('unknown_type')).toEqual([]);
+  });
+});
+
+describe('Phase 1a PROTECTED_DETAIL_KEYS', () => {
+  it('includes patent metadata', () => {
+    expect(PROTECTED_DETAIL_KEYS).toContain('patentNumber');
+    expect(PROTECTED_DETAIL_KEYS).toContain('patentApplicationNumber');
+    expect(PROTECTED_DETAIL_KEYS).toContain('openSourceLicense');
   });
 });

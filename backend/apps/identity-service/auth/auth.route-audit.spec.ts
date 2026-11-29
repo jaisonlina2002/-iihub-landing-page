@@ -277,6 +277,10 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/image': 'session',
+  // Phase 1: the ONE image an author designates as the post's public preview.
+  // Public on purpose (shown to signed-out visitors and on NDA posts); serves
+  // only a clean image of a published, public-audience post.
+  'GET /api/feed/:postId/public-preview': 'public',
   'POST /api/feed/:postId/like': 'session',
   // Apply to a job or internship opening (opening type and "not your own post" checked in the service).
   'POST /api/feed/:postId/apply': 'session',

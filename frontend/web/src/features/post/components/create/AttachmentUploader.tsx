@@ -112,11 +112,14 @@ function FileThumb({ item, postId }: { item: Item; postId: string | null }) {
 export default function AttachmentUploader({
   postId,
   onDocumentText,
+  onAttachmentsChange,
   compact = false,
 }: {
   postId: string | null;
   /** The text read from a picked PDF / DOCX / image, so the page can auto-fill the form. */
   onDocumentText?: (extractedText: string, fileName: string) => void;
+  /** Notifies the parent of the currently saved image attachments (for public-preview selection). */
+  onAttachmentsChange?: (attachments: PostAttachment[]) => void;
   /** Compact form: just a label, Choose files and the queued file rows, for the card header. */
   compact?: boolean;
 }) {
@@ -221,6 +224,15 @@ export default function AttachmentUploader({
       alive = false;
     };
   }, [postId, attempt]);
+
+  // Report saved image attachments to the parent (for public-preview selection).
+  useEffect(() => {
+    if (!onAttachmentsChange) return;
+    const images = items
+      .map((i) => i.attachment)
+      .filter((a): a is PostAttachment => !!a && /^image\//i.test(a.contentType));
+    onAttachmentsChange(images);
+  }, [items, onAttachmentsChange]);
 
   async function upload(item: Item, post: string) {
     if (!item.file) return; // only picked files have bytes to send

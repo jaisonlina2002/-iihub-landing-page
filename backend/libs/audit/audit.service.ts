@@ -100,6 +100,8 @@ export const USER_ACTIONS = [
   // institution-only) changing after it was created.
   'institution_patents_update',
   'post_audience_change',
+  'post_access_policy_change',
+  'post_lifecycle_change',
   // Custom alerts a person builds for themselves.
   'alert_create',
   'alert_update',
