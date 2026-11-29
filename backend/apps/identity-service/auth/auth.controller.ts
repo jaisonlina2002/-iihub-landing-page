@@ -173,7 +173,11 @@ export class AuthController {
         userAgent: request.headers['user-agent'],
         ipAddress: request.ip,
       });
-      const tokens = await this.sessionService.createSession(user.userId, device.deviceHash);
+      const tokens = await this.sessionService.createSession(
+        user.userId,
+        device.deviceHash,
+        ...(loginDto.rememberMe === true ? [{ rememberMe: true }] : []),
+      );
       // M2-6-16B: if this sign-in pushed the person past three devices, tell
       // them which session was signed out.
       await this.evictions.notify(user.userId, tokens.evictedSessionIds);
@@ -409,7 +413,12 @@ export class AuthController {
       userAgent: request.headers['user-agent'],
       ipAddress: request.ip,
     });
-    const tokens = await this.sessionService.createSession(account.id, device.deviceHash);
+    const deviceRemembered = verifyOtpDto.rememberMe === true;
+    const tokens = await this.sessionService.createSession(
+      account.id,
+      device.deviceHash,
+      ...(deviceRemembered ? [{ rememberMe: true }] : []),
+    );
     await this.evictions.notify(account.id, tokens.evictedSessionIds);
 
     await this.audit.logAction({
@@ -442,7 +451,6 @@ export class AuthController {
 
     // "Remember this device" was ticked and the code was correct: this browser
     // may skip the code for the next 30 days (the password is still asked).
-    const deviceRemembered = verifyOtpDto.rememberMe === true;
     if (deviceRemembered) {
       const cookieValue = await this.trustedDevices.issue(
         account.id,

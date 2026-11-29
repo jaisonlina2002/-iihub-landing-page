@@ -12,6 +12,8 @@ Writing a post: type fields, uploads, file access.
 | `PostImagesUploader.tsx` | Component: the post's pictures (up to 5) with order, captions and alt text. |
 | `NotifyStudentsPanel.tsx` | Component: notify students panel. |
 | `TypeFields.tsx` | Component: type fields. |
+| `PickerFields.tsx` | Date + time, availability (days and hours) and map location pickers for the create form. |
+| `TeamMembersField.tsx` | Team members: search platform members or add someone not on I2HUB, in one list. |
 
 Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 

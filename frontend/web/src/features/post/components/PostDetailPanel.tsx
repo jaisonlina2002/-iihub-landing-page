@@ -8,6 +8,7 @@ import type { PostDetail, PostStats } from "@/features/feed/api/engagement";
 import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/features/feed/api/feed";
 import { signNda } from "@/features/post/api/nda";
 import { cardView, domainOfType, fieldText, IP_INDEPENDENCE_NOTICE, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
+import { publicPreviewUrl } from "@/features/feed/api/feed";
 import { postTypeLabel } from "@/features/post/types";
 import { showsWorkspace } from "@/features/post/workspace";
 import { initialsOf } from "@/shared/utils/text";
@@ -176,6 +177,19 @@ export default function PostDetailPanel({
           </div>
         ) : null}
 
+        {/* Public preview image (visible to everyone, even on NDA-gated posts). */}
+        {typeof post.details?.publicPreviewAttachmentId === 'string' && post.details.publicPreviewAttachmentId ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={publicPreviewUrl(post.id, 960)}
+              alt="Public preview"
+              className="h-auto w-full object-cover"
+              loading="lazy"
+            />
+          </div>
+        ) : null}
+
         {/* Title and text */}
         <h1 className={`${heading} break-words text-3xl font-bold leading-tight tracking-tight text-ink`}>{post.title ?? typeName}</h1>
         {locked ? (
@@ -317,8 +331,6 @@ export default function PostDetailPanel({
         <NdaSignatureModal
           statusLabel={ndaLabelOf(post.details)}
           authorName={post.author.displayName}
-          serverLedger
-          cost={0}
           sign={signWith}
           onClose={() => setModalOpen(false)}
         />

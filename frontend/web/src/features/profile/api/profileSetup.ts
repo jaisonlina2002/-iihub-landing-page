@@ -24,8 +24,12 @@ import {
   type PageLink,
 } from "../entries";
 import { safeServerText } from "@shared/api/user-message";
+import { API_BASE_URL } from "@/shared/api-client/client";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
+// The same backend origin as every other API helper. A blank default sent these
+// calls to the web server itself, which answers 404, and the feed then showed
+// "Your session has ended" right after signing in.
+const API_BASE = API_BASE_URL;
 
 // ---------- Types used by the page ----------
 

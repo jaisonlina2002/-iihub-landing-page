@@ -12,7 +12,12 @@ import type { PostDomainId } from '@shared/types/posts';
  * are stored in the post's `details`, keyed by the field keys below.
  */
 
-export type FieldKind = 'text' | 'textarea' | 'select' | 'choice' | 'date' | 'number' | 'url';
+/**
+ * `datetime`      a date picker plus an optional time picker: "2027-01-10" or "2027-01-10T10:00".
+ * `availability`  day buttons plus opening and closing times, saved as text: "Mon–Fri, 10:00–17:00".
+ * `map`           a map location: a pinned point or a pasted map link, saved as the link.
+ */
+export type FieldKind = 'text' | 'textarea' | 'select' | 'choice' | 'date' | 'datetime' | 'availability' | 'map' | 'number' | 'url';
 
 export interface ChoiceOption {
   value: string;
@@ -47,6 +52,8 @@ export interface FieldDef {
   multiple?: boolean;
   /** `url` only: an email address is accepted too (shown as a mail link). */
   acceptsEmail?: boolean;
+  /** A short heading shown above this field, starting a group of fields. */
+  section?: string;
 }
 
 /**
@@ -71,22 +78,27 @@ export const PATENT_DETAIL_FIELDS: readonly FieldDef[] = [
   },
 ];
 
-/** True when a details record marks the post as patented (either IP key). */
+/** The post's IP protection code (NONE, PATENT_PENDING, PATENTED...), or "" when unset. */
+export function ipProtectionOf(details: Readonly<Record<string, unknown>> | null | undefined): string {
+  const raw = details?.['ipProtection'];
+  return typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+}
+
+/** True when the post's IP protection is Patented. */
 export function isPatented(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
-  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
-  return ip === 'patented' || patent === 'patented';
+  return ipProtectionOf(details) === 'PATENTED';
 }
 
 /**
- * True when a details record puts the post behind the NDA (Ready for patent or
- * Patented, either key). The IP half of isNdaGated in the server's
- * post-visibility.ts; the category half is the composer's showPatent.
+ * True when a details record puts the post behind the NDA: the accessPolicy
+ * half of isNdaGated in the server's post-visibility.ts (PUBLIC is open,
+ * anything else present fails closed, absent is open); the post-type half is
+ * the composer's showPatent.
  */
 export function isNdaGatedDetails(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
-  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
-  return ip === 'ready for patent' || ip === 'patented' || patent === 'ready_for_patent' || patent === 'patented';
+  if (!details || !Object.prototype.hasOwnProperty.call(details, 'accessPolicy')) return false;
+  const v = typeof details['accessPolicy'] === 'string' ? details['accessPolicy'].trim().toLowerCase() : '';
+  return v !== 'public';
 }
 
 /**
@@ -195,6 +207,55 @@ export function domainOfType(typeId: string): PostDomainId | null {
 const WORK_MODE = ['On-site', 'Hybrid', 'Remote'] as const;
 
 /**
+ * Standard project fields (Phase 1). The seven project types share one set of
+ * values for status, stage, IP protection and content access (the API checks
+ * the same lists in post-visibility.ts). The stored values are the API's
+ * codes; the cards show the labels.
+ */
+const PROJECT_LIFECYCLE_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'IN_PROGRESS', label: 'In progress', note: 'Work is going on.' },
+  { value: 'ON_HOLD', label: 'On hold', note: 'Paused for now.' },
+  { value: 'COMPLETED', label: 'Completed', note: 'Finished.' },
+  { value: 'CANCELLED', label: 'Cancelled', note: 'Stopped for good.' },
+];
+const PROJECT_IP_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'NONE', label: 'None', note: 'No IP protection.' },
+  { value: 'COPYRIGHT', label: 'Copyright', note: 'Text, code or designs are yours.' },
+  { value: 'TRADE_SECRET', label: 'Trade secret', note: 'Know-how you keep private.' },
+  { value: 'PATENT_PENDING', label: 'Patent pending', note: 'Ready for patent or already filed.' },
+  { value: 'PATENTED', label: 'Patented', note: 'A patent has been granted.' },
+  { value: 'OPEN_SOURCE', label: 'Open source', note: 'Open for anyone to build on.' },
+];
+const PROJECT_ACCESS_OPTIONS: readonly ChoiceOption[] = [
+  { value: 'PUBLIC', label: 'Public', note: 'Anyone can read the details and files.' },
+  { value: 'NDA_REQUIRED', label: 'NDA required', note: 'Details and files only after an approved NDA.' },
+];
+/** IP choices that usually go with an NDA: the composer suggests NDA required for them. */
+export const IP_SUGGESTS_NDA: ReadonlySet<string> = new Set(['TRADE_SECRET', 'PATENT_PENDING', 'PATENTED']);
+const PROJECT_STAGES: Readonly<Record<string, readonly string[]>> = {
+  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
+  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
+  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
+  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
+  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
+  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
+  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
+};
+
+/** Status and stage: both dropdowns so they align side-by-side in the form grid. */
+const PROJECT_STATUS_FIELDS = (typeId: string): readonly FieldDef[] => [
+  { key: 'lifecycleStatus', label: 'Project status', kind: 'select', required: true, options: PROJECT_LIFECYCLE_OPTIONS },
+  { key: 'projectStage', label: 'Project stage', kind: 'select', required: true, options: [...(PROJECT_STAGES[typeId] ?? [])] },
+];
+/** IP and access: both dropdowns so they align side-by-side below status and stage. */
+const PROJECT_IP_FIELDS: readonly FieldDef[] = [
+  { key: 'ipProtection', label: 'IP protection', kind: 'select', required: true, options: PROJECT_IP_OPTIONS },
+  { key: 'accessPolicy', label: 'Content access', kind: 'select', required: true, options: PROJECT_ACCESS_OPTIONS },
+];
+
+export const PROJECT_TYPE_IDS: ReadonlySet<string> = new Set(Object.keys(PROJECT_STAGES));
+
+/**
  * The 16 schemas, keyed by the frozen catalog code.
  *
  * Adding a field is a config edit, never a page edit: append one FieldDef to
@@ -229,26 +290,15 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         placeholder: 'e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
         hint: 'Leave blank for a solo project.',
       },
-      { key: 'projectStatus', label: 'Project status', kind: 'select', required: true, options: ['Concept', 'Prototype', 'Lab validated', 'Field tested'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: true,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('ug_stem_project'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'project',
       sub: 'institution',
       lead: 'mentor',
-      badge: 'ip',
-      stats: ['institution', 'mentor', 'projectStatus'],
+      badge: 'ipProtection',
+      stats: ['institution', 'mentor', 'projectStage'],
       facts: ['domain'],
       cta: [],
     },
@@ -270,26 +320,15 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         placeholder: 'e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
         hint: 'Leave blank for a solo project.',
       },
-      { key: 'projectStatus', label: 'Stage', kind: 'select', required: true, options: ['Literature review', 'Simulation', 'Prototype', 'Results ready'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: true,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('pg_project'),
+      ...PROJECT_IP_FIELDS,
       { key: 'results', label: 'Benchmarks / results link', kind: 'url', wide: true, placeholder: 'Link to benchmarks, data logs or a results folder' },
     ],
     card: {
       layout: 'project',
       sub: 'institution',
       lead: 'guide',
-      badge: 'projectStatus',
+      badge: 'projectStage',
       stats: ['specialisation', 'guide', 'institution'],
       cta: [{ key: 'results', label: 'View results' }],
     },
@@ -306,6 +345,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'defenceDate', label: 'Defence date (viva voce)', kind: 'date', required: true },
       { key: 'field', label: 'Field of study', kind: 'text', placeholder: 'e.g., Materials science' },
       { key: 'archive', label: 'DOI / archive link', kind: 'url', required: true, wide: true, placeholder: 'Shodhganga or DOI link' },
+      ...PROJECT_STATUS_FIELDS('thesis'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'project',
@@ -324,19 +365,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'A paper or reproducible study.',
     fields: [
       { key: 'venue', label: 'Publication venue', kind: 'text', required: true, placeholder: 'Journal or conference name' },
-      { key: 'publication', label: 'Publication status', kind: 'select', required: true, options: ['Preprint', 'Under review', 'Accepted', 'Published'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('research_paper'),
+      ...PROJECT_IP_FIELDS,
       { key: 'coauthors', label: 'Co-authors', kind: 'text', required: true, wide: true, placeholder: 'Names, comma separated' },
       { key: 'area', label: 'Research area', kind: 'text', placeholder: 'e.g., Precision agriculture' },
       { key: 'doi', label: 'DOI / paper link', kind: 'url', placeholder: 'https://doi.org/...' },
@@ -345,7 +375,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       layout: 'strip',
       sub: 'venue',
       lead: 'coauthors',
-      badge: 'publication',
+      badge: 'projectStage',
       stats: ['venue', 'area', 'coauthors'],
       cta: [{ key: 'doi', label: 'Read paper' }],
     },
@@ -357,19 +387,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'An early startup idea.',
     bodyField: 'problem',
     fields: [
-      { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('startup_idea'),
+      ...PROJECT_IP_FIELDS,
       {
         key: 'lookingFor',
         label: 'Looking for',
@@ -384,7 +403,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Bengaluru' },
     ],
     card: {
-      layout: 'stepper', sub: 'location', badge: 'stage', stats: ['lookingFor', 'market', 'location'] },
+      layout: 'stepper', sub: 'location', badge: 'projectStage', stats: ['lookingFor', 'market', 'location']
+    },
   },
   startup_venture: {
     titleLabel: 'Venture Name',
@@ -392,19 +412,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Incorporated venture',
     blurb: 'A registered or incubated startup.',
     fields: [
-      { key: 'productStage', label: 'Product stage', kind: 'select', required: true, options: ['Alpha', 'Pilot', 'Commercial'] },
-      {
-        key: 'ip',
-        label: 'IP protection status',
-        kind: 'choice',
-        required: false,
-        wide: true,
-        options: [
-          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
-          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
-          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
-        ],
-      },
+      ...PROJECT_STATUS_FIELDS('startup_venture'),
+      ...PROJECT_IP_FIELDS,
       { key: 'funding', label: 'Funding stage', kind: 'select', options: ['Bootstrapped', 'Pre-seed', 'Seed', 'Series A or later'] },
       { key: 'team', label: 'Team size', kind: 'number', required: true, min: 1, placeholder: 'e.g., 6' },
       { key: 'location', label: 'Location', kind: 'text', required: true, placeholder: 'e.g., Chennai' },
@@ -414,7 +423,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     card: {
       layout: 'stepper',
       sub: 'location',
-      badge: 'productStage',
+      badge: 'projectStage',
       stats: ['funding', 'team', 'location'],
       facts: ['incubator'],
       cta: [{ key: 'deck', label: 'View pitch deck' }],
@@ -432,6 +441,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'criteria', label: 'Evaluation criteria', kind: 'textarea', required: true, wide: true, placeholder: 'How will submissions be judged?' },
       { key: 'bounty', label: 'Commercial bounty', kind: 'text', prefix: '₹', placeholder: 'e.g., 2,00,000 proof-of-concept pool' },
       { key: 'deadline', label: 'Submission deadline', kind: 'date' },
+      ...PROJECT_STATUS_FIELDS('problem_statement'),
+      ...PROJECT_IP_FIELDS,
     ],
     card: {
       layout: 'tiles',
@@ -447,18 +458,19 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Venture & innovation event',
     blurb: 'A demo day, summit or meetup.',
     fields: [
-      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
-      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'], wide: true },
-      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
-      { key: 'endDate', label: 'Ends', kind: 'date' },
+      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, placeholder: 'Verified host', section: 'Event' },
+      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'] },
+      { key: 'startDate', label: 'Starts', kind: 'datetime', required: true, section: 'When and where' },
+      { key: 'endDate', label: 'Ends', kind: 'datetime' },
       { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
       { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
-      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do' },
+      { key: 'mapLink', label: 'Map location', kind: 'map', wide: true },
+      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do', section: 'Programme' },
       { key: 'speakers', label: 'Speakers / guests', kind: 'text', wide: true, placeholder: 'e.g., founders, investors, domain experts' },
-      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event' },
+      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event', section: 'Registration' },
       { key: 'seats', label: 'Seats', kind: 'number', min: 1, placeholder: 'e.g., 200' },
       { key: 'registerBy', label: 'Register by', kind: 'date' },
-      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, wide: true, placeholder: 'Link to the registration page' },
+      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, placeholder: 'Link to the registration page' },
     ],
     card: {
       layout: 'strip',
@@ -597,10 +609,11 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'A hosted build sprint.',
     fields: [
       { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
-      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
-      { key: 'endDate', label: 'Ends', kind: 'date', required: true },
+      { key: 'startDate', label: 'Starts', kind: 'datetime', required: true },
+      { key: 'endDate', label: 'Ends', kind: 'datetime', required: true },
       { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
       { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
+      { key: 'mapLink', label: 'Map location', kind: 'map', wide: true },
       { key: 'tracks', label: 'Tracks', kind: 'text', required: true, wide: true, placeholder: 'e.g., Hardware, defence, healthtech' },
       { key: 'teamSize', label: 'Team size', kind: 'text', placeholder: 'e.g., 2–4 members' },
       { key: 'prize', label: 'Prize pool', kind: 'text', prefix: '₹', placeholder: 'e.g., 5,00,000' },
@@ -673,13 +686,13 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     schemaName: 'Shared lab slot',
     blurb: 'Shared lab equipment.',
     fields: [
-      { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility' },
+      { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility', section: 'Facility' },
+      { key: 'location', label: 'Address', kind: 'text', wide: true, placeholder: 'e.g., Block C, Room 12, IIT Madras, Chennai' },
       { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
-      { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'] },
+      { key: 'gpsLink', label: 'Map location', kind: 'map', wide: true },
+      { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'], section: 'Booking' },
       { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
-      { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Block C, Room 12' },
-      { key: 'availability', label: 'Availability', kind: 'text', placeholder: 'e.g., Mon–Fri, 10:00–17:00' },
-      { key: 'gpsLink', label: 'GPS link', kind: 'url', wide: true, placeholder: 'Paste Google Maps link' },
+      { key: 'availability', label: 'Availability', kind: 'availability', wide: true },
       { key: 'bookLink', label: 'Booking link', kind: 'url', wide: true, placeholder: 'Where to book a slot' },
     ],
     card: {
@@ -688,7 +701,10 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       badge: 'booking',
       stats: ['fee', 'availability', 'location'],
       facts: ['equipment', 'institute'],
-      cta: [{ key: 'bookLink', label: 'Book a slot' }],
+      cta: [
+        { key: 'bookLink', label: 'Book a slot' },
+        { key: 'gpsLink', label: 'View on map' },
+      ],
     },
   },
 };
@@ -771,6 +787,10 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
       else if (field.min !== undefined && n < field.min) {
         errors[field.key] = `${field.label} must be at least ${field.min.toLocaleString('en-IN')}.`;
       }
+    } else if (field.kind === 'datetime' && !DATETIME.test(raw)) {
+      errors[field.key] = `${field.label} must be a date.`;
+    } else if (field.kind === 'map' && !/^https?:\/\/\S+\.\S+/i.test(raw)) {
+      errors[field.key] = `${field.label} must be a map link starting with https://.`;
     } else if (field.kind === 'url' && !/^https?:\/\/\S+\.\S+/i.test(raw)) {
       if (!(field.acceptsEmail && isEmail(raw))) {
         errors[field.key] = field.acceptsEmail
@@ -779,8 +799,18 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
       }
     }
   }
+  // An event cannot end before it starts (same day is fine: times are optional).
+  const starts = (values.startDate ?? '').trim();
+  const ends = (values.endDate ?? '').trim();
+  const endsEarlier = ends.slice(0, 10) < starts.slice(0, 10) || (ends.length > 10 && starts.length > 10 && ends < starts);
+  if (starts && ends && !errors.startDate && !errors.endDate && endsEarlier) {
+    if (schemaFor(typeId).fields.some((f) => f.key === 'endDate')) errors.endDate = 'Ends must be after Starts.';
+  }
   return errors;
 }
+
+/** A date, with an optional time: "2027-01-10" or "2027-01-10T10:00". */
+const DATETIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
 /** The non-empty values of a type's fields, ready for the post's `details`. */
 export function detailsFromValues(typeId: string, values: Readonly<Record<string, string>>): Record<string, string> {
@@ -806,11 +836,22 @@ export function formatDate(raw: string): string {
   return month ? `${Number(match[3])} ${month} ${match[1]}` : raw;
 }
 
+/** "2027-01-10T14:30" as "10 Jan 2027, 2:30 PM"; a date alone as formatDate. */
+export function formatDateTime(raw: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(raw);
+  if (!match) return formatDate(raw);
+  const hours = Number(match[2]);
+  const time = `${hours % 12 || 12}:${match[3]} ${hours < 12 ? 'AM' : 'PM'}`;
+  return `${formatDate(match[1])}, ${time}`;
+}
+
 /** One value as the card shows it: dates formatted, money with its sign, links by host. */
 export function displayValue(field: FieldDef, raw: string): string {
   const value = raw.trim();
   if (!value) return '';
   if (field.kind === 'date') return formatDate(value);
+  if (field.kind === 'datetime') return formatDateTime(value);
+  if (field.kind === 'map') return /^https?:\/\//i.test(value) ? 'Open in Maps' : '';
   if (field.kind === 'number' && field.prefix) {
     const n = Number(value);
     return Number.isFinite(n) ? `${field.prefix}${n.toLocaleString('en-IN')}` : value;
@@ -822,6 +863,13 @@ export function displayValue(field: FieldDef, raw: string): string {
       return 'Unpaid';
     }
     return shown.startsWith(field.prefix) ? shown : `${field.prefix}${shown}`;
+  }
+  // A choice (or select with ChoiceOption[]) stores a code ("PATENT_PENDING", "ON_HOLD"); readers see its label.
+  if ((field.kind === 'choice' || field.kind === 'select') && field.options) {
+    const option = (field.options as readonly (string | ChoiceOption)[]).find(
+      (o): o is ChoiceOption => typeof o === 'object' && o.value === value,
+    );
+    if (option) return option.label;
   }
   if (field.kind === 'url' && field.acceptsEmail && isEmail(value)) return value;
   if (field.kind === 'url') {
@@ -838,6 +886,8 @@ export interface CardFact {
   key: string;
   label: string;
   value: string;
+  /** A map location: the card shows the value as a link to it. */
+  href?: string;
 }
 
 export interface CardView {
@@ -871,6 +921,10 @@ export const SINGLE_PERSON_KEYS = ['mentor', 'guide'] as const;
 export interface TeamMember {
   name: string;
   role: string;
+  /** A platform member's handle: their name links to /profile/<username>. */
+  username?: string;
+  /** Someone not on I2HUB may carry their institution or organisation. */
+  organisation?: string;
 }
 
 /**
@@ -879,6 +933,23 @@ export interface TeamMember {
  * to the role; a name saved without a role is shown as a team member.
  */
 export function splitTeamMembers(raw: string): TeamMember[] {
+  // The current format is a JSON list (the server's public copy: no emails).
+  if (raw.trim().startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      return list.flatMap((item): TeamMember[] => {
+        if (!item || typeof item !== 'object') return [];
+        const entry = item as Record<string, unknown>;
+        const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+        if (!name) return [];
+        const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+        return [{ name, role: str(entry.role) ?? 'Team member', username: str(entry.username), organisation: str(entry.organisation) }];
+      });
+    } catch {
+      return [];
+    }
+  }
   return raw
     .split(/,(?![^()]*\))/)
     .map((part) => part.trim())
@@ -919,7 +990,8 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
     const raw = text(key);
     if (!def || !raw) return null;
     const value = displayValue(def, raw);
-    return value ? { key, label: def.label, value } : null;
+    if (!value) return null;
+    return def.kind === 'map' ? { key, label: def.label, value, href: raw } : { key, label: def.label, value };
   };
   const list = (keys: readonly string[] | undefined): CardFact[] =>
     (keys ?? []).map(fact).filter((f): f is CardFact => f !== null);

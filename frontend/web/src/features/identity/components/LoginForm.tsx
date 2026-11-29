@@ -67,6 +67,7 @@ export default function LoginForm({
     const result = await loginUser({
       identifier: values.identifier,
       password: values.password,
+      ...(values.rememberMe ? { rememberMe: true } : {}),
     });
 
     // A browser that passed the code before and was remembered (30 days)

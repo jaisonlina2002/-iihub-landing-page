@@ -94,17 +94,11 @@ describe('autofill coverage for all post types', () => {
         ) {
           expect(convertedField?.options?.length).toBeGreaterThan(0);
 
-          const originalOptions =
-            originalField.kind === 'select'
-              ? originalField.options
-              : originalField.options;
-
+          // Plain-string options and { value, label } options both convert to their values.
           expect(convertedField?.options?.map((option) => option.value)).toEqual(
-            originalField.kind === 'select'
-              ? originalOptions
-              : originalOptions?.map((option) =>
-                  typeof option === 'string' ? option : option.value,
-                ),
+            originalField.options?.map((option) =>
+              typeof option === 'string' ? option : option.value,
+            ),
           );
         }
       }

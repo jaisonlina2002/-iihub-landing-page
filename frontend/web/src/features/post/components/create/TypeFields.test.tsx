@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 
 import TypeFields from './TypeFields';
-import { suggestAccounts } from '@/features/identity/api/account';
+import { searchAccounts, suggestAccounts } from '@/features/identity/api/account';
 
-jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn() }));
+jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn(), searchAccounts: jest.fn() }));
 const suggest = suggestAccounts as jest.MockedFunction<typeof suggestAccounts>;
+const search = searchAccounts as jest.MockedFunction<typeof searchAccounts>;
 
 function Form({ typeId, initial = {} }: { typeId: string; initial?: Record<string, string> }) {
   const [values, setValues] = useState<Record<string, string>>(initial);
@@ -21,6 +22,7 @@ const valuesNow = () => JSON.parse(screen.getByTestId('values').textContent ?? '
 beforeEach(() => {
   jest.useFakeTimers();
   suggest.mockReset();
+  search.mockReset();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -75,13 +77,13 @@ describe('Application link or email', () => {
   });
 });
 
-describe('Team members and mentor: click a name to see the platform account', () => {
-  const rohan = { fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
+describe('Co-authors and mentor: click a name to see the platform account', () => {
+  const rohan = { id: 'r1', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
 
-  it('opens the matching account details when an entered team member is clicked', async () => {
+  it('opens the matching account details when an entered co-author is clicked', async () => {
     suggest.mockResolvedValue([rohan]);
-    render(<Form typeId="ug_stem_project" initial={{ teamMembers: 'Asha Rao, Rohan Sharma (Firmware)' }} />);
-    const box = screen.getByLabelText('Team members') as HTMLInputElement;
+    render(<Form typeId="research_paper" initial={{ coauthors: 'Asha Rao, Rohan Sharma (Firmware)' }} />);
+    const box = screen.getByLabelText('Co-authors') as HTMLInputElement;
     expect(screen.queryByRole('listbox')).toBeNull();
 
     box.focus();
@@ -97,23 +99,23 @@ describe('Team members and mentor: click a name to see the platform account', ()
 
     // Confirming the same person keeps their "(role)" and the other names.
     fireEvent.click(option);
-    expect(valuesNow().teamMembers).toBe('Asha Rao, Rohan Sharma (Firmware)');
+    expect(valuesNow().coauthors).toBe('Asha Rao, Rohan Sharma (Firmware)');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
   it('replaces only the clicked name when a different account is picked', async () => {
     suggest.mockResolvedValue([
-      { fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null },
-      { fullName: 'Rohan Sharmaa', username: 'rohan.s1', affiliation: 'NIT Trichy', avatarUrl: null },
+      { id: 'r1', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null },
+      { id: 'r2', fullName: 'Rohan Sharmaa', username: 'rohan.s1', affiliation: 'NIT Trichy', avatarUrl: null },
     ]);
-    render(<Form typeId="ug_stem_project" initial={{ teamMembers: 'Asha Rao, Rohan Sharma' }} />);
-    const box = screen.getByLabelText('Team members') as HTMLInputElement;
+    render(<Form typeId="research_paper" initial={{ coauthors: 'Asha Rao, Rohan Sharma' }} />);
+    const box = screen.getByLabelText('Co-authors') as HTMLInputElement;
     box.focus();
     box.setSelectionRange(12, 12);
     fireEvent.click(box);
     await flush();
     fireEvent.click(screen.getByRole('option', { name: /NIT Trichy/ }));
-    expect(valuesNow().teamMembers).toBe('Asha Rao, Rohan Sharmaa');
+    expect(valuesNow().coauthors).toBe('Asha Rao, Rohan Sharmaa');
   });
 
   it('shows nothing invented for a name with no platform account', async () => {
@@ -129,7 +131,7 @@ describe('Team members and mentor: click a name to see the platform account', ()
   });
 
   it('opens the mentor’s account on click (single-person field)', async () => {
-    suggest.mockResolvedValue([{ fullName: 'Dr. K. Venkataraman', username: 'k.venkataraman', affiliation: 'IISc', avatarUrl: null }]);
+    suggest.mockResolvedValue([{ id: 'k1', fullName: 'Dr. K. Venkataraman', username: 'k.venkataraman', affiliation: 'IISc', avatarUrl: null }]);
     render(<Form typeId="ug_stem_project" initial={{ mentor: 'Dr. K. Venkataraman (IISc)' }} />);
     const box = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
     box.focus();
@@ -142,11 +144,120 @@ describe('Team members and mentor: click a name to see the platform account', ()
 
   it('still opens on typing, as before', async () => {
     suggest.mockResolvedValue([rohan]);
-    render(<Form typeId="ug_stem_project" />);
-    fireEvent.change(screen.getByLabelText('Team members'), { target: { value: 'Roh' } });
+    render(<Form typeId="research_paper" />);
+    fireEvent.change(screen.getByLabelText('Co-authors'), { target: { value: 'Roh' } });
     await flush();
     const option = within(screen.getByRole('listbox')).getByRole('option');
     expect(option).toHaveTextContent('Rohan Sharma');
     expect(option).not.toHaveTextContent('Tagged');
+  });
+});
+
+describe('Team members: platform members and people not on I2HUB, in one list', () => {
+  const rohan = { id: 'r1', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
+  const team = () => JSON.parse(valuesNow().teamMembers || '[]');
+  const typeName = async (text: string) => {
+    fireEvent.change(screen.getByLabelText('Team members'), { target: { value: text } });
+    await flush();
+  };
+
+  it('finds a member, adds them by account id, and removes them', async () => {
+    search.mockResolvedValue([rohan]);
+    render(<Form typeId="ug_stem_project" />);
+    await typeName('M.Roh');
+    expect(search).toHaveBeenCalledWith('M.Roh');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Rohan Sharma' }));
+
+    expect(team()).toEqual([{ userId: 'r1', name: 'Rohan Sharma', username: 'rohan.s' }]);
+    const added = screen.getByRole('list', { name: 'Team members: added' });
+    expect(added).toHaveTextContent('Rohan Sharma');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Rohan Sharma' }));
+    expect(valuesNow().teamMembers).toBe('');
+  });
+
+  it('never adds the same person twice', async () => {
+    search.mockResolvedValue([rohan]);
+    render(<Form typeId="ug_stem_project" initial={{ teamMembers: JSON.stringify([{ userId: 'r1', name: 'Rohan Sharma', username: 'rohan.s' }]) }} />);
+    await typeName('Rohan');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Rohan Sharma' }));
+    expect(team()).toHaveLength(1);
+    expect(screen.getByText('Rohan Sharma is already added.')).toBeInTheDocument();
+  });
+
+  it('adds someone who is not on I2HUB, with an email that is kept but checked', async () => {
+    search.mockResolvedValue([]);
+    render(<Form typeId="ug_stem_project" />);
+    await typeName('Meera Iyer');
+    expect(within(screen.getByTestId('team-typeahead')).getByRole('status')).toHaveTextContent('No match');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add new person' }));
+
+    expect(screen.getByLabelText('Full name')).toHaveValue('Meera Iyer');
+    fireEvent.change(screen.getByLabelText('Organisation'), { target: { value: 'IISc' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('Enter a valid email.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'meera@iisc.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(team()).toEqual([{ name: 'Meera Iyer', organisation: 'IISc', email: 'meera@iisc.ac.in' }]);
+  });
+
+  it('keeps platform members and people added by hand together', async () => {
+    search.mockResolvedValue([rohan]);
+    render(<Form typeId="ug_stem_project" initial={{ teamMembers: JSON.stringify([{ name: 'Meera Iyer', role: 'Advisor' }]) }} />);
+    await typeName('Rohan');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Rohan Sharma' }));
+    expect(team().map((m: { name: string }) => m.name)).toEqual(['Meera Iyer', 'Rohan Sharma']);
+  });
+
+  it('says the search failed instead of "no match" when the request fails', async () => {
+    search.mockRejectedValue(new Error('offline'));
+    render(<Form typeId="ug_stem_project" />);
+    await typeName('Rohan');
+    expect(within(screen.getByTestId('team-typeahead')).getByRole('status')).toHaveTextContent('Search failed. Try again.');
+  });
+
+  it('shows an older plain team line as added people', () => {
+    render(<Form typeId="ug_stem_project" initial={{ teamMembers: 'Asha Rao, Rohan Sharma (Firmware)' }} />);
+    const added = screen.getByRole('list', { name: 'Team members: added' });
+    expect(within(added).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['ARAsha Rao', 'RSRohan SharmaFirmware']);
+  });
+});
+
+describe('Date, time, availability and map pickers', () => {
+  it('saves an event start as a date, then with its time', () => {
+    render(<Form typeId="event" />);
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2027-01-10' } });
+    expect(valuesNow().startDate).toBe('2027-01-10');
+    fireEvent.change(screen.getByLabelText('Starts time'), { target: { value: '10:30' } });
+    expect(valuesNow().startDate).toBe('2027-01-10T10:30');
+  });
+
+  it('builds lab availability from day buttons and opening hours', () => {
+    render(<Form typeId="lab_resource" />);
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) fireEvent.click(screen.getByRole('button', { name: day }));
+    fireEvent.change(screen.getByLabelText('Availability: opens'), { target: { value: '10:00' } });
+    fireEvent.change(screen.getByLabelText('Availability: closes'), { target: { value: '17:00' } });
+    expect(valuesNow().availability).toBe('Mon–Fri, 10:00–17:00');
+  });
+
+  it('reads saved availability back into the pickers', () => {
+    render(<Form typeId="lab_resource" initial={{ availability: 'Mon, Wed, Fri, 09:00–13:00' }} />);
+    expect(screen.getByRole('button', { name: 'Wed' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Tue' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText('Availability: opens')).toHaveValue('09:00');
+  });
+
+  it('folds the map location away; a pasted link is saved and shown as one line', () => {
+    render(<Form typeId="lab_resource" />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add map location' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Paste link' }));
+    fireEvent.change(screen.getByLabelText('Map location link'), { target: { value: 'https://maps.google.com/?q=IIT+Madras' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(valuesNow().gpsLink).toBe('https://maps.google.com/?q=IIT+Madras');
+    expect(screen.getByRole('link', { name: 'Open in Maps' })).toHaveAttribute('href', 'https://maps.google.com/?q=IIT+Madras');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(valuesNow().gpsLink).toBe('');
   });
 });

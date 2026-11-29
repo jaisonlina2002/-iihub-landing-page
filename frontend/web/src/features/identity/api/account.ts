@@ -141,6 +141,8 @@ export const verifyContact = (channel: ContactChannel, otp: string) =>
 
 /** One platform member the create form's team-member field can tag. */
 export interface AccountSuggestion {
+  /** The account id: what a post's Team members stores for a platform member. */
+  id: string;
   username: string;
   fullName: string;
   avatarUrl: string | null;
@@ -156,23 +158,29 @@ export interface AccountSuggestion {
  * and keeps nothing it could not confirm.
  */
 export async function suggestAccounts(query: string): Promise<AccountSuggestion[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
   try {
-    const { data } = await apiClient.get<{ results?: unknown }>('/api/account/suggest', {
-      params: { q },
-    });
-    const rows = Array.isArray(data?.results) ? data.results : [];
-    return rows
-      .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
-      .map((row) => ({
-        username: typeof row.username === 'string' ? row.username : '',
-        fullName: typeof row.fullName === 'string' ? row.fullName : '',
-        avatarUrl: typeof row.avatarUrl === 'string' ? row.avatarUrl : null,
-        affiliation: typeof row.affiliation === 'string' ? row.affiliation : null,
-      }))
-      .filter((row) => row.fullName !== '');
+    return await searchAccounts(query);
   } catch {
     return [];
   }
+}
+
+/** The same search, but a failed request throws, so the caller can say the search failed. */
+export async function searchAccounts(query: string): Promise<AccountSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const { data } = await apiClient.get<{ results?: unknown }>('/api/account/suggest', {
+    params: { q },
+  });
+  const rows = Array.isArray(data?.results) ? data.results : [];
+  return rows
+    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
+    .map((row) => ({
+      id: typeof row.id === 'string' ? row.id : '',
+      username: typeof row.username === 'string' ? row.username : '',
+      fullName: typeof row.fullName === 'string' ? row.fullName : '',
+      avatarUrl: typeof row.avatarUrl === 'string' ? row.avatarUrl : null,
+      affiliation: typeof row.affiliation === 'string' ? row.affiliation : null,
+    }))
+    .filter((row) => row.fullName !== '');
 }

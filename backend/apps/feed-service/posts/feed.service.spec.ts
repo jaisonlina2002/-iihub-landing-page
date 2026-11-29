@@ -372,7 +372,7 @@ describe('FeedService - the NDA gate (objective #5)', () => {
   const g = make();
 
   const GATED_DETAILS = {
-    ip: 'Ready for patent',
+    accessPolicy: 'NDA_REQUIRED',
     institution: 'IIT Bombay',
     documentPdfUrl: 'https://files.example/secret.pdf',
     githubRepoUrl: 'https://github.com/x/secret',
@@ -406,7 +406,7 @@ describe('FeedService - the NDA gate (objective #5)', () => {
     expect(post['attachmentCount']).toBe(0);
     expect(post['coverId']).toBeNull();
     // The card's own facts survive; the file links do not.
-    expect(post['details']).toEqual({ ip: 'Ready for patent', institution: 'IIT Bombay' });
+    expect(post['details']).toEqual({ accessPolicy: 'NDA_REQUIRED', institution: 'IIT Bombay' });
     expect(post['title']).toBe('A post');
   });
 
@@ -455,7 +455,7 @@ describe('FeedService - the NDA gate (objective #5)', () => {
     const locked = await g.service.detail('viewer-1', uuid(3));
     expect(locked.post.body).toBeNull();
     expect(locked.post.ndaState).toBe('pending');
-    expect(locked.post.details).toEqual({ ip: 'Ready for patent', institution: 'IIT Bombay' });
+    expect(locked.post.details).toEqual({ accessPolicy: 'NDA_REQUIRED', institution: 'IIT Bombay' });
 
     g.nda.state.mockResolvedValue('approved' as never);
     const open = await g.service.detail('viewer-1', uuid(3));

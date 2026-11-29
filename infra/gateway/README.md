@@ -59,9 +59,9 @@ Docker web goes through APISIX only, so `TRUST_PROXY=1`.
 
 ## Run it
 
-- Local stack: `docker compose up -d`. The gateway is on http://localhost:8080;
-  the Docker web (:3100) calls the API through it. The API is still reachable
-  directly on :4100.
+- Local stack: `docker compose up -d`. The gateway is on http://localhost:8080
+  for testing routes; the Docker web (:3100) calls the API directly on :4100,
+  the port in the dev port list.
 - Checks: `bash infra/gateway/test/check-gateway.sh` (needs Docker).
 
 ## Change a route

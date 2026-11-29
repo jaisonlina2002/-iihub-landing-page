@@ -22,6 +22,7 @@ import { isOriginAllowed } from '../../../libs/common/cors-origins';
 import { MEDIA_URL_SIGNER, type MediaUrlSigner } from '../../media-service/media-store/media-url-signer';
 import { signMediaUrlsIn } from '../../media-service/media-store/sign-media-urls.interceptor';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { watchRedisErrors } from '../../../libs/cache/redis.provider';
 import { NotificationCacheService } from './notification-cache.service';
 
 /** What the browser hears when its session was ended elsewhere; it then goes to sign-in. */
@@ -68,13 +69,14 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
   }
 
   async afterInit() {
-    const pub = this.redis.duplicate();
-    const sub = this.redis.duplicate();
+    // duplicate() does not copy the error listener: add one to each copy.
+    const pub = watchRedisErrors(this.redis.duplicate(), 'socket-pub');
+    const sub = watchRedisErrors(this.redis.duplicate(), 'socket-sub');
     await this.server.adapter(createAdapter(pub, sub));
 
     // Sessions ended on purpose (Terminate, sign out everywhere, password reset,
     // eviction): every instance hears it and signs its own sockets for them out.
-    const ended = this.redis.duplicate();
+    const ended = watchRedisErrors(this.redis.duplicate(), 'session-ended');
     ended.on('message', (channel: string, raw: string) => {
       if (channel === SESSION_ENDED_CHANNEL) this.endSessions(raw);
     });

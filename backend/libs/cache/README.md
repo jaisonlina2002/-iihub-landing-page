@@ -8,7 +8,7 @@ The Redis client and the one list of key prefixes.
 |---|---|
 | `redis.constants.ts` | Constants this module shares. Exports `REDIS_CLIENT` |
 | `redis.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
-| `redis.provider.ts` | Exports `redisProvider` |
+| `redis.provider.ts` | Exports `redisProvider` and `watchRedisErrors` (logs connection errors; call it on every `duplicate()`) |
 
 
 _Keep this file current when you add, move or remove files here._

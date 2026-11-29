@@ -214,6 +214,15 @@ describeRedis('SessionService (Redis)', () => {
       clock.advanceMinutes(25); // now past 30 days since login
       await rejects(sessions.refresh(refreshToken));
     });
+
+    it('keeps a rememberMe session alive past the 1-hour idle window', async () => {
+      const userId = newUser();
+      const created = await sessions.createSession(userId, undefined, { rememberMe: true });
+
+      clock.advanceMinutes(120); // 2 hours idle (> 1h default)
+      const refreshed = await sessions.refresh(created.refreshToken);
+      await expect(sessions.authenticate(refreshed.accessToken)).resolves.toMatchObject({ userId });
+    });
   });
 
   describe('max 3 sessions per user', () => {

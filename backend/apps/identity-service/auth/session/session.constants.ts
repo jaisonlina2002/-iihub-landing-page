@@ -29,6 +29,12 @@ export const SESSION_ACTIVITY_MIN_INTERVAL_MS = 60 * 1000;
 export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 /**
+ * When "Remember me" is checked at sign-in (password/OTP or Google), that
+ * session's idle window matches the 30-day absolute lifetime instead of 1 hour.
+ */
+export const SESSION_REMEMBER_IDLE_TIMEOUT_SECONDS = SESSION_ABSOLUTE_LIFETIME_SECONDS;
+
+/**
  * "Remember this device": how long a device that passed the emailed code once
  * may skip it at sign-in (Product decision 31 Oct 2026: 30 days). The password
  * is always asked; only the code is skipped.

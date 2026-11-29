@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
-import { CurrentSession } from '../../identity-service/auth/session/session.decorators';
+import { CurrentSession, Public } from '../../identity-service/auth/session/session.decorators';
 import type { SessionPrincipal } from '../../identity-service/auth/session/session.types';
 import { ApplyWithDetailsDto } from './dto/apply-with-details.dto';
 import { CommentsPageQueryDto } from './dto/comments-page-query.dto';
@@ -208,6 +208,28 @@ export class FeedController {
     });
   }
 
+  /** Public preview image for a post (no NDA required). Serves only the designated preview attachment. */
+  @Public()
+  @Get(':postId/public-preview')
+  async publicPreview(
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Query('width') width: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.feed.publicPreviewImage(postId, Number(width));
+    if (!file) throw new NotFoundException('No public preview available.');
+    response.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      // Dynamically changeable preview: no-store so removal/replacement takes effect immediately.
+      'Cache-Control': 'private, no-store',
+    });
+    return new StreamableFile(file.content, {
+      type: file.contentType,
+      length: file.sizeBytes,
+    });
+  }
+
   /** Small WebP for the post card's inline pictures: 480 or 960 px, cached for an hour. */
   @Get(':postId/attachments/:attachmentId/image')
   async displayAttachmentImage(
@@ -223,10 +245,13 @@ export class FeedController {
       attachmentId,
       Number(width),
     );
+    // NDA-gated posts: no-store so revoked access takes effect immediately.
+    // Public posts: keep the 1-hour cache.
+    const gated = await this.feed.isPostNdaGated(postId);
     response.set({
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': gated ? 'private, no-store' : 'private, max-age=3600',
     });
     return new StreamableFile(file.content, {
       type: file.contentType,

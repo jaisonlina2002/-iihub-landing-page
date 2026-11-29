@@ -15,7 +15,7 @@ Tests: 2 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 ## Owner consent (2026-11-27)
 
-A gated post (Ready for patent or Patented) needs its owner's tick on the
+A gated post (NDA_REQUIRED access policy) needs its owner's tick on the
 composer's terms: owner or authorised representative, consent to publish, and
 the early-disclosure warning. It is saved as `details.ipPublicationConsent` =
 the wording version (`IP_CONSENT_VERSION` in feed-service/posts/post-visibility.ts,

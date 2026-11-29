@@ -119,7 +119,7 @@ export function visiblePostSql(scope: ViewerScope, sql: typeof Prisma.sql): Pris
  * Only posts in these two categories can be put behind an NDA: Academic &
  * Research and Ventures & Innovation. Event, the Talent/Opportunity roles and
  * the Ecosystem types (hackathons, competitions, funding, lab resources) are
- * never gated - even if a stray `ip` value says "Ready for patent". This keeps
+ * never gated - even if a stray `accessPolicy` says NDA_REQUIRED. This keeps
  * NDA protection on the IP-bearing work (projects, research, startups) and
  * off public notices and events.
  */
@@ -135,28 +135,64 @@ const NDA_POST_TYPES = new Set([
   'problem_statement',
 ]);
 
-/**
- * The IP statuses that put a post's body and files behind an NDA (project
- * plan objective #5: "All IP-sensitive content NDA-gated, never publicly
- * accessible"). Two keys carry the status because the create form writes
- * `ip` ("Ready for patent") and the hub/autofill writes `patentStatus`
- * ("READY_FOR_PATENT"); a post may carry either or both. Anything else -
- * including an absent or malformed value - is not gated, and a gated post
- * stays visible as a card: only its body, excerpt and files are withheld.
- *
- * The rule lives here with canViewPublished so feed visibility has one home.
- */
-const GATED_IP_VALUES = new Set(['ready for patent', 'patented']);
-const GATED_PATENT_VALUES = new Set(['ready_for_patent', 'patented']);
+export const LIFECYCLE_STATUSES = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
+export type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
 
+export const IP_PROTECTION_VALUES = ['NONE', 'COPYRIGHT', 'TRADE_SECRET', 'PATENT_PENDING', 'PATENTED', 'OPEN_SOURCE'] as const;
+export type IpProtection = (typeof IP_PROTECTION_VALUES)[number];
+
+export const ACCESS_POLICY_VALUES = ['PUBLIC', 'NDA_REQUIRED'] as const;
+export type AccessPolicy = (typeof ACCESS_POLICY_VALUES)[number];
+
+export const PROJECT_STAGES_BY_TYPE: Record<string, readonly string[]> = {
+  ug_stem_project: ['Idea', 'Development', 'Prototype', 'Testing', 'Completed'],
+  pg_project: ['Research', 'Development', 'Analysis', 'Results', 'Completed'],
+  thesis: ['Proposal', 'Research', 'Writing', 'Submitted', 'Completed'],
+  research_paper: ['Research', 'Drafting', 'Submitted', 'Published'],
+  startup_idea: ['Idea', 'Validation', 'Planning', 'Prototype'],
+  startup_venture: ['Development', 'Alpha', 'Beta', 'Pilot', 'Launched'],
+  problem_statement: ['Open', 'In Progress', 'Solution Proposed', 'Resolved'],
+};
+
+export function isLifecycleStatusValid(value: unknown): value is LifecycleStatus {
+  return typeof value === 'string' && (LIFECYCLE_STATUSES as readonly string[]).includes(value);
+}
+
+export function isIpProtectionValid(value: unknown): value is IpProtection {
+  return typeof value === 'string' && (IP_PROTECTION_VALUES as readonly string[]).includes(value);
+}
+
+export function isAccessPolicyValid(value: unknown): value is AccessPolicy {
+  return typeof value === 'string' && (ACCESS_POLICY_VALUES as readonly string[]).includes(value);
+}
+
+export function validStagesForType(postType: string): readonly string[] {
+  return PROJECT_STAGES_BY_TYPE[postType] ?? [];
+}
+
+export function isProjectStageValid(postType: string, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return validStagesForType(postType).includes(value);
+}
+
+/**
+ * The NDA rule (project plan objective #5: "All IP-sensitive content
+ * NDA-gated, never publicly accessible"), the one place it lives. A project
+ * post's `details.accessPolicy` decides: "PUBLIC" (any case, trimmed) is open,
+ * anything else that is present - NDA_REQUIRED, an unknown value, null, empty
+ * or whitespace - is gated (fail closed). A post without the key is public;
+ * existing posts were given the key by the 20261130000000 migration from the
+ * older ip / patentStatus fields. IP protection never decides access by itself.
+ * A gated post stays visible as a card: only its body, excerpt and files are
+ * withheld. posts.search_tsv applies the same rule in SQL.
+ */
 export function isNdaGated(postType: string, details: unknown): boolean {
   if (!NDA_POST_TYPES.has(postType)) return false;
   if (!details || typeof details !== 'object' || Array.isArray(details)) return false;
   const record = details as Record<string, unknown>;
-  const ip = typeof record['ip'] === 'string' ? record['ip'].trim().toLowerCase() : '';
-  if (GATED_IP_VALUES.has(ip)) return true;
-  const patent = typeof record['patentStatus'] === 'string' ? record['patentStatus'].trim().toLowerCase() : '';
-  return GATED_PATENT_VALUES.has(patent);
+  if (!Object.prototype.hasOwnProperty.call(record, 'accessPolicy')) return false;
+  const v = typeof record['accessPolicy'] === 'string' ? record['accessPolicy'].trim().toLowerCase() : '';
+  return v !== 'public';
 }
 
 /** True when a post type belongs to a category that may carry an NDA. */
@@ -190,4 +226,15 @@ export const PROTECTED_DETAIL_KEYS = [
   'doi',
   'archive',
   'deck',
+  // Confidential IP / patent metadata (Phase 1a).
+  'patentApplicationNumber',
+  'patentGrantDate',
+  'patentTitle',
+  'patentNumber',
+  'patentApplicationStatus',
+  'patentJurisdiction',
+  'patentFilingDate',
+  'openSourceLicense',
+  'ipPublicationConsent',
+  'patentReadiness',
 ] as const;

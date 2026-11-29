@@ -70,8 +70,22 @@ feature" in the pull request. In short:
   and what is inside. Update it when you add, move or remove files; CI
   (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
-- **Local vs CI tests:** This laptop cannot run tsc or tests reliably (disk/RAM constrained). Locally run only lint and `node scripts/check-readmes.mjs`. CI runs lint and the type checks first and skips that part's tests and build when they fail; push to CI for typecheck, tests, builds, and Docker/DB work.
-- Web gates on CI: `npx tsc --noEmit`, `npx jest`, `next lint`. Local-first web checks: lint and README checks only.
+- **Local vs CI tests:** run locally what the laptop can handle (7.7 GB RAM), then
+  push to the self-hosted CI for the rest.
+  - **Local, one at a time, each with a timeout:** lint (`npx oxlint`, `next lint` /
+    `npx eslint`), `node scripts/check-readmes.mjs`, `npx tsc --noEmit` (backend, then
+    web; `NODE_OPTIONS=--max-old-space-size=3072`), database-free unit specs one file
+    per run (`JEST_WORKERS=1`, `--runInBand`), and the frontend test files for what you
+    changed. Never two heavy commands at once; never the whole suite.
+  - **CI only** (self-hosted runner, label `i2hub`, `.github/workflows/ci.yml`):
+    database-backed and integration suites, full suites, builds, Docker images and
+    Playwright. Pushes to `development` / `milestone-*` start it; for any other branch
+    run it with `gh workflow run ci.yml --ref <branch>` (add `-f full=true` for
+    everything). CI runs lint and the type checks first and skips that part's tests
+    and build when they fail.
+  - Report each check as passed only where it actually ran (local or CI run link).
+- Web gates on CI: `npx tsc --noEmit`, `npx jest`, `next lint`. Locally: lint,
+  `tsc --noEmit` and the test files for what changed.
 - Money and post-visibility rules each live in **one** function — change them
   there, not at call sites.
 - Never commit or push without an explicit go-ahead. No AI attribution in commit

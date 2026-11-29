@@ -37,7 +37,9 @@ export class GoogleAuthController {
   @Public()
     @Get('google')
   async start(@Req() request: Request, @Res() response: Response) {
-    const started = await this.google.start();
+    const rememberParam = one(request.query.remember);
+    const rememberMe = rememberParam === '1' || rememberParam === 'true';
+    const started = await this.google.start(rememberMe);
     if (!started) {
       await this.google.fail('not_configured', this.context(request));
       return response.redirect(this.loginUrl('not_configured'));

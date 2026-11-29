@@ -11,7 +11,17 @@ import { NdaService, type NdaState } from '../../post-service/post/nda/nda.servi
 import { NDA_ERRORS } from '../../post-service/post/nda/nda.policy';
 import { EngagementService, type PostStats } from './engagement.service';
 import { POST_TYPES, type PostDomainId } from './post-types.constants';
-import { canViewPublished, IP_CONSENT_KEY, isNdaGated, PROTECTED_DETAIL_KEYS, viewerScope, visiblePostWhere } from './post-visibility';
+import {
+  canViewAudience,
+  canViewPublished,
+  IP_CONSENT_KEY,
+  isNdaGated,
+  PROTECTED_DETAIL_KEYS,
+  PUBLIC_ONLY,
+  viewerScope,
+  visiblePostWhere,
+} from './post-visibility';
+import { publicTeamMembers, TEAM_MEMBERS_KEY } from './team-members';
 
 /**
  * M2-5-PST-09: the feed of published posts. A published post is readable by
@@ -213,7 +223,8 @@ export function publicDetails(raw: unknown): Record<string, string> {
     if (key === 'tags' || key === 'fields' || key === IP_CONSENT_KEY || typeof value !== 'string') continue;
     const text = value.trim();
     if (!text) continue;
-    out[key] = text.slice(0, DETAIL_VALUE_MAX);
+    // The team list is JSON: never cut mid-way, and never with emails or account ids.
+    out[key] = key === TEAM_MEMBERS_KEY && text.startsWith('[') ? publicTeamMembers(text) : text.slice(0, DETAIL_VALUE_MAX);
     if (Object.keys(out).length >= DETAIL_KEYS_MAX) break;
   }
   return out;
@@ -688,6 +699,39 @@ export class FeedService {
    * its own scan/access checks and resizes. Only clean images are requested;
    * the original remains the download and full-size viewer's job.
    */
+  /** Whether a post is NDA-gated (post-level). Used for cache-control decisions. */
+  async isPostNdaGated(postId: string): Promise<boolean> {
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, deletedAt: null },
+      select: { postType: true, details: true },
+    });
+    if (!post) return false;
+    return isNdaGated(post.postType, post.details);
+  }
+
+  /** Public preview image for a post (no NDA/auth required). Returns null if none designated. */
+  async publicPreviewImage(postId: string, width: number): Promise<{ content: Buffer; contentType: 'image/webp'; sizeBytes: number } | null> {
+    if (![480, 960].includes(width)) return null;
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, status: 'published', deletedAt: null },
+      select: { id: true, details: true, audience: true, accountType: true, accountId: true },
+    });
+    // The route is public and the viewer unknown: only posts everyone may see
+    // (an institution-only post's preview stays inside the institution).
+    if (!post || !canViewAudience(PUBLIC_ONLY, post)) return null;
+    const details = (post.details && typeof post.details === 'object' && !Array.isArray(post.details)) ? (post.details as Record<string, unknown>) : {};
+    const previewId = typeof details['publicPreviewAttachmentId'] === 'string' ? details['publicPreviewAttachmentId'] : '';
+    if (!/^[0-9a-f-]{36}$/i.test(previewId)) return null;
+
+    // Reuse the existing display pipeline (scan/access checks + WebP resize).
+    try {
+      const file = await this.attachments.displayForFeed(postId, previewId, '', width as 480 | 960);
+      return { content: file.content, contentType: file.contentType, sizeBytes: file.sizeBytes };
+    } catch {
+      return null;
+    }
+  }
+
   async displayAttachmentImage(
     viewerUserId: string,
     postId: string,

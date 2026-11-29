@@ -1,6 +1,6 @@
 /**
  * The ten points of the Invention Disclosure Form, asked when an author marks
- * a project "Ready for patent".
+ * a project "Patent pending".
  *
  * A patent agent cannot work from a one-line idea: the disclosure form asks
  * for the field, the closest prior art, the problem, what is new, the gains,
@@ -103,7 +103,7 @@ export function scorePatentReadiness(answers: PatentReadiness): {
 }
 
 /**
- * The answer to "can this be published as Ready for patent at all?" - null
+ * The answer to "can this be published as Patent pending at all?" - null
  * when every point is answered. Filing needs the full disclosure, so the
  * composer asks for all ten before a Ready-for-patent post goes out.
  */

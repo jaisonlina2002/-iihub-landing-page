@@ -563,10 +563,9 @@ export default function PostCardTabs({
             <>
               <CodeDocumentHub
                 post={post}
-                // The feed carried the viewer's NDA state, so the server is
-                // the authority: signing goes through its endpoint (and the
-                // owner approves next), the local ledger only mirrors it.
-                onSignNda={post.ndaState !== undefined ? (signature) => signNda(post.id, signature).then(() => undefined) : undefined}
+                // The server is the authority: signing goes through its
+                // endpoint and the owner approves next.
+                onSignNda={(signature) => signNda(post.id, signature).then(() => undefined)}
               />
               {/* The documents the person actually uploaded, listed like the rest of the hub. */}
               <AttachmentList

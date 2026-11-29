@@ -79,11 +79,11 @@ export class GoogleAuthService {
   }
 
   /** The Google URL to send the browser to, plus the `state` to bind to it. */
-  async start(): Promise<{ url: string; state: string } | null> {
+  async start(rememberMe = false): Promise<{ url: string; state: string } | null> {
     if (!readGoogleConfig().configured) return null;
     const state = newState();
     const codeVerifier = newCodeVerifier();
-    await this.store.saveState(state, codeVerifier);
+    await this.store.saveState(state, codeVerifier, rememberMe);
     return {
       url: this.client.authorizationUrl({ state, codeChallenge: codeChallengeFor(codeVerifier) }),
       state,
@@ -102,8 +102,9 @@ export class GoogleAuthService {
       return this.fail('state_invalid', context);
     }
     // One use only: a replayed callback URL finds nothing here.
-    const codeVerifier = await this.store.consumeState(query.state);
-    if (!codeVerifier) return this.fail('state_invalid', context);
+    const consumed = await this.store.consumeState(query.state);
+    if (!consumed) return this.fail('state_invalid', context);
+    const { codeVerifier, rememberMe } = consumed;
 
     let profile: GoogleProfile;
     try {
@@ -128,7 +129,7 @@ export class GoogleAuthService {
       if (bySub.accountType !== 'individual') {
         return this.fail('individuals_only', context, bySub.id);
       }
-      return { kind: 'signed_in', tokens: await this.signIn(bySub.id, context) };
+      return { kind: 'signed_in', tokens: await this.signIn(bySub.id, context, rememberMe) };
     }
 
     // 2) Same verified email as an existing account: link, never duplicate.
@@ -188,11 +189,11 @@ export class GoogleAuthService {
         ipAddress: context.ipAddress,
         userAgent: context.userAgent,
       });
-      return { kind: 'signed_in', tokens: await this.signIn(byEmail.id, context) };
+      return { kind: 'signed_in', tokens: await this.signIn(byEmail.id, context, rememberMe) };
     }
 
     // 3) A new person: hold the Google profile until they confirm their details.
-    const ticket = await this.store.savePending(profile);
+    const ticket = await this.store.savePending(profile, rememberMe);
     return { kind: 'needs_confirm', ticket, profile };
   }
 
@@ -209,10 +210,11 @@ export class GoogleAuthService {
     dto: GoogleConfirmDto,
     context: RequestContext = {},
   ): Promise<CreatedSession> {
-    const profile = await this.pendingProfile(ticket);
-    const userId = await this.createAccount(profile, dto, context);
+    const pending = ticket ? await this.store.getPending(ticket) : null;
+    if (!pending) throw new UnauthorizedException(GOOGLE_MESSAGES.PENDING_MISSING);
+    const userId = await this.createAccount(pending, dto, context);
     await this.store.deletePending(ticket as string);
-    return this.signIn(userId, context);
+    return this.signIn(userId, context, pending.rememberMe === true);
   }
 
   private async createAccount(
@@ -327,7 +329,7 @@ export class GoogleAuthService {
     return { kind: 'failed', reason };
   }
 
-  private async signIn(userId: string, context: RequestContext): Promise<CreatedSession> {
+  private async signIn(userId: string, context: RequestContext, rememberMe = false): Promise<CreatedSession> {
     // Google proved the address (email_verified, checked above): on a work
     // domain it earns the verified tick. The hd claim alone is never trusted.
     await this.badges?.evaluate(userId, 'google_sign_in');
@@ -340,7 +342,11 @@ export class GoogleAuthService {
       userAgent: context.userAgent,
       ipAddress: context.ipAddress,
     });
-    const tokens = await this.sessions.createSession(userId, device.deviceHash);
+    const tokens = await this.sessions.createSession(
+      userId,
+      device.deviceHash,
+      ...(rememberMe ? [{ rememberMe: true }] : []),
+    );
     // M2-6-16B: tell the person if this sign-in signed another session out.
     await this.evictions.notify(userId, tokens.evictedSessionIds);
     await this.audit.logAction({

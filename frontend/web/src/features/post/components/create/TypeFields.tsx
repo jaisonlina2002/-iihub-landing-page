@@ -19,6 +19,9 @@ import {
 import { postTypeLabel } from "@/features/post/types";
 import { initialsOf } from "@/shared/utils/text";
 
+import { AvailabilityPicker, DateTimePicker, MapPicker } from "./PickerFields";
+import TeamMembersField from "./TeamMembersField";
+
 /**
  * The part of the create form that belongs to the chosen post type: a plain
  * heading and one line about the type, then that type's own fields. Nothing
@@ -31,7 +34,7 @@ const HEADING = "font-heading";
 
 const labelCls = "block text-[13px] font-semibold text-ink";
 const controlCls =
-  "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15";
+  "w-full rounded-xl border border-slate-300/80 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15";
 const invalidCls = "!border-rose-400 !bg-rose-50/50";
 
 /**
@@ -127,12 +130,13 @@ function FieldControl({
   const invalid = error ? invalidCls : "";
 
   if (field.kind === "choice" && field.options && isChoiceOptions(field.options)) {
+    const cols = field.options.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3";
     return (
       <div
         role="radiogroup"
         aria-labelledby={`${id}-label`}
         aria-describedby={described}
-        className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+        className={`mt-1.5 grid grid-cols-1 gap-2 ${cols}`}
       >
         {field.options.map((option) => (
           <label key={option.value} className="relative block cursor-pointer">
@@ -160,15 +164,37 @@ function FieldControl({
   }
 
   if (field.kind === "select") {
+    const choiceOpts = field.options && isChoiceOptions(field.options) ? field.options : null;
     return (
       <select {...common} value={value} onChange={(e) => onChange(e.target.value)} className={`mt-1.5 ${controlCls} ${invalid}`}>
         <option value="">Select…</option>
-        {selectOptions(field).map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
+        {choiceOpts
+          ? choiceOpts.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))
+          : selectOptions(field).map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
       </select>
+    );
+  }
+
+  if (field.kind === "datetime" || field.kind === "availability" || field.kind === "map") {
+    const Picker = field.kind === "datetime" ? DateTimePicker : field.kind === "availability" ? AvailabilityPicker : MapPicker;
+    return (
+      <Picker
+        id={id}
+        label={field.label}
+        value={value}
+        invalid={Boolean(error)}
+        required={field.required}
+        describedBy={described}
+        onChange={onChange}
+      />
     );
   }
 
@@ -666,7 +692,7 @@ export default function TypeFields({
 }) {
   const schema = schemaFor(typeId);
   const fields = fieldsProp ?? schema.fields;
-  if (fields.length === 0 && !headerSlot) return null;
+  if (fields.length === 0 && !headerSlot && !titleSlot) return null;
   const typeName = postTypeLabel(typeId) ?? schema.schemaName;
 
   return (
@@ -686,51 +712,62 @@ export default function TypeFields({
 
       {titleSlot ? <div className="border-t border-[#E2E8F0] pt-4">{titleSlot}</div> : null}
 
-      <div className={`grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 ${titleSlot ? "" : "border-t border-[#E2E8F0] pt-4"} sm:grid-cols-2 [&>*]:min-w-0`}>
-        {fields.map((field) => {
-          const id = `post-${typeId}-${field.key}`;
-          const error = errors[field.key];
-          const wide = field.wide || field.kind === "textarea" || field.kind === "choice";
-          return (
-            <div key={field.key} className={wide ? "sm:col-span-2" : undefined}>
-              <div className="flex items-baseline gap-1">
-                <label id={`${id}-label`} htmlFor={field.kind === "choice" ? undefined : id} className={labelCls}>
-                  {field.label}
-                </label>
-                {field.required ? (
-                  <span aria-hidden="true" className="text-xs font-bold text-rose-600">
-                    *
-                  </span>
+      {fields.length > 0 ? (
+        <div className={`grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 ${titleSlot ? "" : "border-t border-[#E2E8F0] pt-4"} sm:grid-cols-2 [&>*]:min-w-0`}>
+          {fields.map((field, index) => {
+            const id = `post-${typeId}-${field.key}`;
+            const error = errors[field.key];
+            const wide = field.wide || field.kind === "textarea" || field.kind === "choice";
+            return (
+              <div key={field.key} className={wide || field.section ? "contents" : undefined}>
+                {field.section ? (
+                  <h4 className={`text-xs font-bold uppercase tracking-wider text-muted sm:col-span-2 ${index > 0 ? "border-t border-[#E2E8F0] pt-3" : ""}`}>
+                    {field.section}
+                  </h4>
+                ) : null}
+                <div className={wide ? "sm:col-span-2" : undefined}>
+                <div className="flex min-h-[20px] items-baseline justify-between gap-2">
+                  <label id={`${id}-label`} htmlFor={field.kind === "choice" ? undefined : id} className={labelCls}>
+                    {field.label}
+                  </label>
+                  {field.required ? (
+                    <span aria-hidden="true" className="text-xs font-bold text-rose-600">
+                      *
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-muted">Optional</span>
+                  )}
+                </div>
+                {field.key === "teamMembers" ? (
+                  <TeamMembersField field={field} id={id} value={values[field.key] ?? ""} error={error} onChange={(value) => onChange(field.key, value)} />
+                ) : field.kind === "text" &&
+                (TEAM_MEMBER_KEY_SET.has(field.key) || SINGLE_PERSON_KEY_SET.has(field.key)) ? (
+                  <PersonField
+                    mode={TEAM_MEMBER_KEY_SET.has(field.key) ? "list" : "single"}
+                    field={field}
+                    id={id}
+                    value={values[field.key] ?? ""}
+                    error={error}
+                    onChange={(value) => onChange(field.key, value)}
+                  />
                 ) : (
-                  <span className="text-xs font-normal text-muted">Optional</span>
+                  <FieldControl field={field} id={id} value={values[field.key] ?? ""} error={error} onChange={(value) => onChange(field.key, value)} />
                 )}
+                {error ? (
+                  <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                    {error}
+                  </p>
+                ) : field.hint ? (
+                  <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
+                    {field.hint}
+                  </p>
+                ) : null}
+                </div>
               </div>
-              {field.kind === "text" &&
-              (TEAM_MEMBER_KEY_SET.has(field.key) || SINGLE_PERSON_KEY_SET.has(field.key)) ? (
-                <PersonField
-                  mode={TEAM_MEMBER_KEY_SET.has(field.key) ? "list" : "single"}
-                  field={field}
-                  id={id}
-                  value={values[field.key] ?? ""}
-                  error={error}
-                  onChange={(value) => onChange(field.key, value)}
-                />
-              ) : (
-                <FieldControl field={field} id={id} value={values[field.key] ?? ""} error={error} onChange={(value) => onChange(field.key, value)} />
-              )}
-              {error ? (
-                <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                  {error}
-                </p>
-              ) : field.hint ? (
-                <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
-                  {field.hint}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
