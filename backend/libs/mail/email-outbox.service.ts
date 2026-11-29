@@ -115,18 +115,21 @@ export class EmailOutboxService {
     return this.prisma.alertMatch.updateMany({ where: { outboxId, emailedAt: null }, data: { outboxId: null } });
   }
 
+  // updateMany, not update: a claimed email can be deleted before its status is
+  // written (an account erased mid-send, a purge). One missing row must not
+  // stop the rest of the drain.
   private finish(id: string, status: 'sent' | 'failed') {
-    return this.prisma.emailOutbox.update({ where: { id }, data: { status, sentAt: status === 'sent' ? new Date() : null } });
+    return this.prisma.emailOutbox.updateMany({ where: { id }, data: { status, sentAt: status === 'sent' ? new Date() : null } });
   }
 
   private release(id: string) {
-    return this.prisma.emailOutbox.update({ where: { id }, data: { attempts: { decrement: 1 }, nextAttemptAt: new Date() } });
+    return this.prisma.emailOutbox.updateMany({ where: { id }, data: { attempts: { decrement: 1 }, nextAttemptAt: new Date() } });
   }
 
   private retryOrFail(id: string, attempts: number, give: boolean) {
     // 5, 20, 45 ... minutes
     const wait = attempts * attempts * 5 * 60_000;
-    return this.prisma.emailOutbox.update({
+    return this.prisma.emailOutbox.updateMany({
       where: { id },
       data: give ? { status: 'failed' } : { nextAttemptAt: new Date(Date.now() + wait) },
     });
