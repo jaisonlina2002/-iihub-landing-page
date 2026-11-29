@@ -1,3 +1,5 @@
+import { API_BASE_URL } from '@/shared/api-client/client';
+
 import { getProfileSetup, saveProfileStep, uploadResume } from './profileSetup';
 
 describe('resume upload request', () => {
@@ -68,7 +70,8 @@ describe('resume upload request', () => {
     const request = uploadResume(file, { onUploaded });
     const xhr = FakeXhr.last;
     expect(xhr.method).toBe('POST');
-    expect(xhr.url).toBe('/api/profile/resume');
+    // The same backend origin as every other API call, never the web server.
+    expect(xhr.url).toBe(`${API_BASE_URL}/api/profile/resume`);
     expect(xhr.withCredentials).toBe(true);
     expect(xhr.body?.get('resume')).toBe(file);
     expect(xhr.headers).not.toHaveProperty('Content-Type');
