@@ -17,6 +17,8 @@ import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.se
 import { postTypeAllowedFor, publishRequiredFields } from '../post-types';
 import {
   hasIpConsent,
+  dropHubLinks,
+  HUB_POST_TYPES,
   IP_CONSENT_KEY,
   IP_CONSENT_VERSION,
   isAccessPolicyValid,
@@ -167,6 +169,7 @@ export class PostsService {
     this.checkDetails(dto.details);
     await this.validateProjectFields(dto.postType, dto.details);
     await this.normaliseTeamMembers(dto.details);
+    if (dto.details) dropHubLinks(dto.postType, dto.details);
     const post = await this.prisma.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: {
@@ -208,6 +211,13 @@ export class PostsService {
     if (dto.title !== undefined) data.title = dto.title || null;
     if (dto.body !== undefined) data.body = dto.body || null;
     if (dto.details !== undefined) data.details = { ...(current.details as Record<string, unknown>), ...dto.details };
+    // A type without a Code & Document Hub keeps no hub links, also when an
+    // edit turns a project into, say, an event.
+    const nextType = dto.postType ?? current.postType;
+    if (!HUB_POST_TYPES.has(nextType) && (dto.details !== undefined || dto.postType !== undefined)) {
+      const merged = { ...((data.details ?? current.details ?? {}) as Record<string, unknown>) };
+      if (dropHubLinks(nextType, merged)) data.details = merged;
+    }
 
     // A live post keeps the bar it passed at publish: the edit may change the
     // words, but it cannot blank the title or body the feed shows.

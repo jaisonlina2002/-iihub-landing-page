@@ -1,15 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { CalendarDays, Clock, Link2, LocateFixed, MapPin, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /**
  * Pickers for the create form's `datetime`, `availability` and `map` fields
  * (post-schema.ts). Each one still saves a plain string in the post's details.
+ * They share the form's input look: one 42px box per field, so they line up
+ * with the text fields beside them.
  */
 
 const control =
   "w-full rounded-xl border border-slate-300/80 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15";
+/** A box that looks like one input but holds several controls. */
+const box =
+  "flex h-[42px] items-center rounded-xl border border-slate-300/80 bg-[#F8FAFC] text-sm text-ink transition-colors focus-within:border-primary focus-within:bg-white focus-within:ring-4 focus-within:ring-primary/15";
+/** A bare input inside a box. */
+const bare = "min-w-0 bg-transparent text-sm text-ink outline-none [color-scheme:light]";
 const invalidCls = "!border-rose-400 !bg-rose-50/50";
+const icon = "h-4 w-4 shrink-0 text-muted";
 
 interface PickerProps {
   id: string;
@@ -21,9 +30,21 @@ interface PickerProps {
   onChange: (value: string) => void;
 }
 
+/** One side of a box: an icon (or a short word) and its input. */
+function Slot({ lead, children, className = "" }: { lead: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <label className={`flex h-full min-w-0 cursor-text items-center gap-2 px-3 ${className}`}>
+      {lead}
+      {children}
+    </label>
+  );
+}
+
+const Divider = () => <span aria-hidden="true" className="h-5 w-px shrink-0 bg-slate-300/80" />;
+
 /* ------------------------------------------------------------ date + time */
 
-/** A date picker and an optional time picker: "2027-01-10" or "2027-01-10T10:00". */
+/** A date and an optional time in one box: "2027-01-10" or "2027-01-10T10:00". */
 export function DateTimePicker({ id, label, value, invalid, required, describedBy, onChange }: PickerProps) {
   const [date = "", savedTime = ""] = value.split("T");
   // A time picked before the date is kept until the date arrives.
@@ -31,27 +52,32 @@ export function DateTimePicker({ id, label, value, invalid, required, describedB
   useEffect(() => setTime(savedTime), [savedTime]);
   const emit = (nextDate: string, nextTime: string) => onChange(nextDate ? (nextTime ? `${nextDate}T${nextTime}` : nextDate) : "");
   return (
-    <div className="mt-1.5 grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
-      <input
-        id={id}
-        type="date"
-        value={date}
-        aria-invalid={invalid ? true : undefined}
-        aria-required={required ? true : undefined}
-        aria-describedby={describedBy}
-        onChange={(e) => emit(e.target.value, time)}
-        className={`${control} ${invalid ? invalidCls : ""}`}
-      />
-      <input
-        type="time"
-        aria-label={`${label} time`}
-        value={time}
-        onChange={(e) => {
-          setTime(e.target.value);
-          emit(date, e.target.value);
-        }}
-        className={control}
-      />
+    <div className={`mt-1.5 ${box} ${invalid ? invalidCls : ""}`}>
+      <Slot lead={<CalendarDays className={icon} aria-hidden="true" />} className="flex-1">
+        <input
+          id={id}
+          type="date"
+          value={date}
+          aria-invalid={invalid ? true : undefined}
+          aria-required={required ? true : undefined}
+          aria-describedby={describedBy}
+          onChange={(e) => emit(e.target.value, time)}
+          className={`${bare} w-full`}
+        />
+      </Slot>
+      <Divider />
+      <Slot lead={<Clock className={icon} aria-hidden="true" />} className="w-[8.5rem] shrink-0">
+        <input
+          type="time"
+          aria-label={`${label} time`}
+          value={time}
+          onChange={(e) => {
+            setTime(e.target.value);
+            emit(date, e.target.value);
+          }}
+          className={`${bare} w-full`}
+        />
+      </Slot>
     </div>
   );
 }
@@ -105,7 +131,7 @@ export function formatAvailability(days: Set<number>, open: string, close: strin
   return [...runs, ...(hours ? [hours] : [])].join(", ");
 }
 
-/** Day buttons and opening / closing times, saved as text. */
+/** Seven day buttons in one row, then the opening hours in one box; saved as text. */
 export function AvailabilityPicker({ id, label, value, invalid, describedBy, onChange }: PickerProps) {
   const parsed = parseAvailability(value);
   const [days, setDays] = useState<Set<number>>(parsed?.days ?? new Set());
@@ -113,8 +139,8 @@ export function AvailabilityPicker({ id, label, value, invalid, describedBy, onC
   const [close, setClose] = useState(parsed?.close ?? "");
   const emit = (d: Set<number>, o: string, c: string) => onChange(formatAvailability(d, o, c));
   return (
-    <div className="mt-1.5 space-y-2" aria-describedby={describedBy}>
-      <div id={id} role="group" aria-label={`${label}: days`} className="flex flex-wrap gap-1.5">
+    <div className="mt-1.5 grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]" aria-describedby={describedBy}>
+      <div id={id} role="group" aria-label={`${label}: days`} className="grid grid-cols-7 gap-1">
         {DAYS.map((day, index) => {
           const on = days.has(index);
           return (
@@ -129,8 +155,10 @@ export function AvailabilityPicker({ id, label, value, invalid, describedBy, onC
                 setDays(next);
                 emit(next, open, close);
               }}
-              className={`min-w-[2.75rem] cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                on ? "border-primary bg-primary-soft text-primary" : `border-slate-300/80 bg-white text-muted hover:border-primary/40 ${invalid ? invalidCls : ""}`
+              className={`h-[42px] cursor-pointer rounded-xl border text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 ${
+                on
+                  ? "border-primary bg-primary text-white"
+                  : `border-slate-300/80 bg-[#F8FAFC] text-muted hover:border-primary/40 hover:text-ink ${invalid ? invalidCls : ""}`
               }`}
             >
               {day}
@@ -138,36 +166,41 @@ export function AvailabilityPicker({ id, label, value, invalid, describedBy, onC
           );
         })}
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <input
-          type="time"
-          aria-label={`${label}: opens`}
-          value={open}
-          onChange={(e) => {
-            setOpen(e.target.value);
-            emit(days, e.target.value, close);
-          }}
-          className={control}
-        />
-        <input
-          type="time"
-          aria-label={`${label}: closes`}
-          value={close}
-          onChange={(e) => {
-            setClose(e.target.value);
-            emit(days, open, e.target.value);
-          }}
-          className={control}
-        />
+      <div className={box}>
+        <Slot lead={<span className="text-xs font-semibold text-muted">From</span>} className="flex-1">
+          <input
+            type="time"
+            aria-label={`${label}: opens`}
+            value={open}
+            onChange={(e) => {
+              setOpen(e.target.value);
+              emit(days, e.target.value, close);
+            }}
+            className={`${bare} w-full`}
+          />
+        </Slot>
+        <Divider />
+        <Slot lead={<span className="text-xs font-semibold text-muted">To</span>} className="flex-1">
+          <input
+            type="time"
+            aria-label={`${label}: closes`}
+            value={close}
+            onChange={(e) => {
+              setClose(e.target.value);
+              emit(days, open, e.target.value);
+            }}
+            className={`${bare} w-full`}
+          />
+        </Slot>
       </div>
-      {parsed === null && value.trim() ? <p className="text-xs text-muted">Current: {value}</p> : null}
+      {parsed === null && value.trim() ? <p className="text-xs text-muted md:col-span-2">Current: {value}</p> : null}
     </div>
   );
 }
 
 /* ------------------------------------------------------------ map location */
 
-/** A map location: pin where you are, or paste a map link. Folds away to one line. */
+/** A map location: pin where you are, or paste a map link. Folds away to one input-sized line. */
 export function MapPicker({ id, label, value, invalid, describedBy, onChange }: PickerProps) {
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<"pin" | "link">("pin");
@@ -194,9 +227,15 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
         onChange(`https://www.google.com/maps?q=${lat},${lng}`);
         close();
       },
-      () => {
+      (error) => {
         setLocating(false);
-        setNote("Location unavailable. Paste a link instead.");
+        setNote(
+          error.code === error.PERMISSION_DENIED
+            ? "Location is blocked. Allow it in the browser, or paste a link."
+            : error.code === error.TIMEOUT
+              ? "Location timed out. Try again, or paste a link."
+              : "Location unavailable. Paste a link instead.",
+        );
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -213,44 +252,44 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
   };
 
   if (!expanded) {
-    return (
-      <div id={id} className="mt-1.5 flex items-center gap-2">
-        {value ? (
-          <>
-            <a
-              href={value}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-w-0 flex-1 truncate rounded-xl border border-slate-300/80 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-primary hover:underline"
-            >
-              Open in Maps
-            </a>
-            <button type="button" onClick={() => setExpanded(true)} className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-semibold text-primary hover:bg-primary-soft">
-              Change
-            </button>
-            <button type="button" onClick={() => onChange("")} className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-semibold text-muted hover:bg-slate-100">
-              Remove
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            aria-describedby={describedBy}
-            aria-expanded={false}
-            onClick={() => setExpanded(true)}
-            className={`cursor-pointer rounded-xl border border-dashed border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-primary hover:border-primary/40 hover:bg-primary-soft ${invalid ? invalidCls : ""}`}
-          >
-            + Add {label.toLowerCase()}
-          </button>
-        )}
+    return value ? (
+      <div id={id} className={`mt-1.5 ${box} px-3`}>
+        <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        <a href={value} target="_blank" rel="noopener noreferrer" className="ml-2 min-w-0 flex-1 truncate font-semibold text-primary hover:underline">
+          Open in Maps
+        </a>
+        <button type="button" onClick={() => setExpanded(true)} className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary-soft">
+          Change
+        </button>
+        <button
+          type="button"
+          aria-label="Remove"
+          onClick={() => onChange("")}
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    ) : (
+      <div id={id} className="mt-1.5">
+        <button
+          type="button"
+          aria-describedby={describedBy}
+          aria-expanded={false}
+          onClick={() => setExpanded(true)}
+          className={`${box} w-full cursor-pointer gap-2 px-3.5 text-left text-muted hover:border-primary/40 hover:text-ink ${invalid ? invalidCls : ""}`}
+        >
+          <MapPin className={icon} aria-hidden="true" />
+          Add {label.toLowerCase()}
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="mt-1.5 space-y-2 rounded-xl border border-line-strong bg-white p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div role="tablist" aria-label={label} className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+    <div id={id} className="mt-1.5 space-y-2.5 rounded-xl border border-primary/40 bg-white p-2.5 ring-4 ring-primary/10">
+      <div className="flex items-center gap-2">
+        <div role="tablist" aria-label={label} className="grid flex-1 grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
           {(["pin", "link"] as const).map((m) => (
             <button
               key={m}
@@ -261,14 +300,20 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
                 setMode(m);
                 setNote(null);
               }}
-              className={`cursor-pointer rounded-md px-3 py-1.5 ${mode === m ? "bg-white text-ink shadow-sm" : "text-muted"}`}
+              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 ${mode === m ? "bg-white text-ink shadow-sm" : "text-muted"}`}
             >
+              {m === "pin" ? <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" /> : <Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
               {m === "pin" ? "Pin location" : "Paste link"}
             </button>
           ))}
         </div>
-        <button type="button" aria-label="Close" onClick={close} className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-slate-100">
-          Close
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={close}
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
       {mode === "pin" ? (
@@ -276,8 +321,9 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
           type="button"
           onClick={pin}
           disabled={locating}
-          className="cursor-pointer rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white hover:bg-primary/90 disabled:opacity-60"
+          className="flex h-[38px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-xs font-bold text-white hover:bg-primary/90 disabled:opacity-60"
         >
+          <LocateFixed className="h-4 w-4" aria-hidden="true" />
           {locating ? "Locating…" : "Use my current location"}
         </button>
       ) : (
@@ -288,9 +334,9 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
             value={link}
             placeholder="Google Maps link"
             onChange={(e) => setLink(e.target.value)}
-            className={control}
+            className={`${control} h-[38px] py-0`}
           />
-          <button type="button" onClick={saveLink} className="shrink-0 cursor-pointer rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary/90">
+          <button type="button" onClick={saveLink} className="h-[38px] shrink-0 cursor-pointer rounded-lg bg-primary px-3.5 text-xs font-bold text-white hover:bg-primary/90">
             Save
           </button>
         </div>

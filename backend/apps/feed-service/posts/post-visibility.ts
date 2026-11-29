@@ -201,6 +201,36 @@ export function isNdaEligibleType(postType: string): boolean {
 }
 
 /**
+ * The Code & Document Hub (repository, drive, PDF and demo links) belongs to
+ * the work a team builds: the four academic types and the two startup types,
+ * as on the web's workspace.ts. Events, openings, mentoring, lab slots,
+ * hackathons, challenges, funding and problem statements are different in
+ * nature and carry no hub.
+ */
+export const HUB_POST_TYPES: ReadonlySet<string> = new Set([
+  'ug_stem_project',
+  'pg_project',
+  'thesis',
+  'research_paper',
+  'startup_idea',
+  'startup_venture',
+]);
+export const HUB_DETAIL_KEYS = ['documentPdfUrl', 'githubRepoUrl', 'googleDriveUrl', 'demoVideoUrl'] as const;
+
+/** Removes the Code & Document Hub links from a type that has no hub; true when any were removed. */
+export function dropHubLinks(postType: string, details: Record<string, unknown>): boolean {
+  if (HUB_POST_TYPES.has(postType)) return false;
+  let dropped = false;
+  for (const key of HUB_DETAIL_KEYS) {
+    if (key in details) {
+      delete details[key];
+      dropped = true;
+    }
+  }
+  return dropped;
+}
+
+/**
  * The owner's consent to publish an NDA-gated post: the T&C box on the
  * composer (owner or authorised representative, consent to publish, the
  * early-disclosure warning). The value is the version of the wording they

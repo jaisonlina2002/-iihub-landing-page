@@ -20,7 +20,7 @@ Everything around published posts: the feed, likes, reshares, comments and repli
 | `signup-credits.ts` | Exports `SIGNUP_CREDITS_MAX`, `signupCredits`, `grantSignupCredits` |
 | `team-members.ts` | A project's Team members: platform members by account id, anyone else by their own details; the public copy has no emails or ids. |
 
-Tests: 13 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+Tests: 14 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 ## Facts
 

@@ -687,9 +687,9 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'Shared lab equipment.',
     fields: [
       { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility', section: 'Facility' },
-      { key: 'location', label: 'Address', kind: 'text', wide: true, placeholder: 'e.g., Block C, Room 12, IIT Madras, Chennai' },
-      { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
-      { key: 'gpsLink', label: 'Map location', kind: 'map', wide: true },
+      { key: 'equipment', label: 'Equipment', kind: 'text', required: true, placeholder: 'Make, model and sensitivity' },
+      { key: 'location', label: 'Address', kind: 'text', placeholder: 'e.g., Block C, IIT Madras, Chennai' },
+      { key: 'gpsLink', label: 'Map location', kind: 'map' },
       { key: 'booking', label: 'Booking terms', kind: 'select', required: true, options: ['Operator-assisted', 'Self-service'], section: 'Booking' },
       { key: 'fee', label: 'Slot fee', kind: 'text', prefix: '₹', placeholder: 'e.g., 500 per hour (student rate)' },
       { key: 'availability', label: 'Availability', kind: 'availability', wide: true },

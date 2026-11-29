@@ -114,6 +114,7 @@ export default function AttachmentUploader({
   onDocumentText,
   onAttachmentsChange,
   compact = false,
+  allowOnRequest = true,
 }: {
   postId: string | null;
   /** The text read from a picked PDF / DOCX / image, so the page can auto-fill the form. */
@@ -122,6 +123,8 @@ export default function AttachmentUploader({
   onAttachmentsChange?: (attachments: PostAttachment[]) => void;
   /** Compact form: just a label, Choose files and the queued file rows, for the card header. */
   compact?: boolean;
+  /** Documents may be shared on request (project, research and startup posts). Never images. */
+  allowOnRequest?: boolean;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   // Reading (OCR above all) takes a while: the latest callback is called when
@@ -325,7 +328,7 @@ export default function AttachmentUploader({
   return (
     <section aria-labelledby="attachments-heading" className="space-y-2">
       {compact ? (
-        <h2 id="attachments-heading" className="text-xs font-bold uppercase tracking-wide text-slate-500">
+        <h2 id="attachments-heading" className="sr-only">
           Attachments
         </h2>
       ) : (
@@ -362,7 +365,7 @@ export default function AttachmentUploader({
         Choose files
       </label>
       {postId ? (
-        <p role="note" className="text-xs text-slate-500">
+        <p role="note" className={compact ? "sr-only" : "text-xs text-slate-500"}>
           Files upload to this post as you add them.
         </p>
       ) : null}
@@ -390,7 +393,7 @@ export default function AttachmentUploader({
       ) : null}
 
       {items.length === 0 ? null : (
-        <ul className="space-y-2">
+        <ul className={compact ? "grid grid-cols-1 gap-2 sm:grid-cols-2" : "space-y-2"}>
           {items.map((item) => (
             <li
               key={item.id}
@@ -403,11 +406,8 @@ export default function AttachmentUploader({
                   <p className="truncate text-sm font-semibold text-slate-700">
                     {item.name}
                   </p>
-                  <p className="text-xs font-medium text-slate-500">
-                    {isImageName(item.name) ? "Image · shown in the post" : "Document · shown as a file card"}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {formatSize(item.size)}
+                  <p className="truncate text-xs text-slate-500">
+                    {isImageName(item.name) ? "Image" : "Document"} · {formatSize(item.size)}
                     {item.reading === "busy"
                       ? documentKindOf(item.name) === "image"
                         ? " · Reading the image (this can take a few seconds)…"
@@ -486,7 +486,7 @@ export default function AttachmentUploader({
                 </div>
               ) : null}
 
-              {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (
+              {item.status === "done" && item.attachment && postId && allowOnRequest && !isImageName(item.name) && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (
                 <FileAccessToggle
                   postId={postId}
                   attachmentId={item.attachment.id}
