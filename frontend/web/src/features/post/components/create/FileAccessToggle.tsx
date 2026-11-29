@@ -46,8 +46,8 @@ export default function FileAccessToggle({
   }
 
   return (
-    <div className="mt-2 flex flex-col gap-1">
-      <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+    <div className="mt-1.5 flex flex-col gap-0.5">
+      <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
         <button
           id={switchId}
           type="button"
@@ -74,7 +74,7 @@ export default function FileAccessToggle({
         </button>
         <label htmlFor={switchId} className="cursor-pointer">Share on request only</label>
       </div>
-      <p id={hintId} className="text-xs leading-4 text-slate-500">
+      <p id={hintId} className="text-[11px] leading-4 text-slate-500">
         {onRequest
           ? "Readers must ask you first. Approved readers get a 30-minute link, and a PDF carries their @username as a watermark. "
           : "Every reader of the post can download it. "}

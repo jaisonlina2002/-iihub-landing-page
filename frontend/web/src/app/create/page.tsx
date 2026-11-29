@@ -1581,43 +1581,37 @@ function CreatePostForm() {
             ) : null}
 
             {/* Attachments, Images & Code/Document Hub — placed below the main fields for a clean top-to-bottom flow. */}
-            <section aria-label="Attachments and media" className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-heading text-xs font-bold uppercase tracking-wide text-slate-700">
-                    Attachments &amp; Media
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Upload supporting documents (PDF/DOCX can also auto-fill fields above), images, or external links.
-                  </p>
-                </div>
-                <AttachmentUploader
-                  postId={draft?.id ?? null}
-                  onDocumentText={handleDocumentText}
-                  onAttachmentsChange={handleAttachmentsChange}
-                  compact
-                />
+            <section aria-label="Attachments and media" className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm">
+              <div>
+                <h2 className="font-heading text-xs font-bold uppercase tracking-wide text-slate-700">
+                  Attachments &amp; Media
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">Documents and images. A PDF or DOCX can fill the form.</p>
               </div>
+              <AttachmentUploader
+                postId={draft?.id ?? null}
+                onDocumentText={handleDocumentText}
+                onAttachmentsChange={handleAttachmentsChange}
+                compact
+              />
 
               {uploadedImages.length > 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Public preview image (visible to everyone)
-                    <select
-                      value={publicPreviewId}
-                      onChange={(e) => setPublicPreviewId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800"
-                    >
-                      <option value="">None</option>
-                      {uploadedImages.map((img) => (
-                        <option key={img.id} value={img.id}>{img.fileName}</option>
-                      ))}
-                    </select>
-                    <span className="mt-1 block text-[11px] text-slate-500">
-                      Visible to everyone, even when the post requires an NDA.
-                    </span>
-                  </label>
-                </div>
+                <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-slate-700">
+                  <span className="min-w-0 flex-1">
+                    Public preview image
+                    <span className="block text-[11px] font-normal text-slate-500">Shown to everyone, even behind an NDA.</span>
+                  </span>
+                  <select
+                    value={publicPreviewId}
+                    onChange={(e) => setPublicPreviewId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 sm:w-56"
+                  >
+                    <option value="">None</option>
+                    {uploadedImages.map((img) => (
+                      <option key={img.id} value={img.id}>{img.fileName}</option>
+                    ))}
+                  </select>
+                </label>
               ) : null}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

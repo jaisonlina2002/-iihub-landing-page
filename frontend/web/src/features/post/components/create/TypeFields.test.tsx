@@ -251,7 +251,7 @@ describe('Date, time, availability and map pickers', () => {
 
   it('folds the map location away; a pasted link is saved and shown as one line', () => {
     render(<Form typeId="lab_resource" />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add map location' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add map location' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Paste link' }));
     fireEvent.change(screen.getByLabelText('Map location link'), { target: { value: 'https://maps.google.com/?q=IIT+Madras' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
