@@ -375,12 +375,14 @@ jobs:
           echo "Changed: ${#files[@]} file(s); audit tests: ${#audits[@]}"
           if [ "$COVERAGE" = true ]; then
             # Same coverage gate as the full suite, without the full suite:
-            # auth/ and otp/ tests plus every test related to the change.
+            # every auth/ and otp/ test (the gate measures all of that code)
+            # plus every test related to the change.
+            mapfile -t authspecs < <(find apps/identity-service/auth apps/identity-service/otp -name '*.spec.ts' | sort)
             jest_run --coverage --coverageReporters=text --coverageReporters=json-summary \
               --collectCoverageFrom='apps/identity-service/auth/**/*.ts' \
               --collectCoverageFrom='apps/identity-service/otp/**/*.ts' \
               --collectCoverageFrom='!**/*.spec.ts' \
-              --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
+              --findRelatedTests "${files[@]}" "${audits[@]}" "${authspecs[@]}" --passWithNoTests
             exit $?
           fi
           jest_run --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
