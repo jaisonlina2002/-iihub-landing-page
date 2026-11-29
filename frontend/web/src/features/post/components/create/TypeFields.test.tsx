@@ -189,7 +189,7 @@ describe('Team members: platform members and people not on I2HUB, in one list', 
     search.mockResolvedValue([]);
     render(<Form typeId="ug_stem_project" />);
     await typeName('Meera Iyer');
-    expect(screen.getByRole('status')).toHaveTextContent('No match');
+    expect(within(screen.getByTestId('team-typeahead')).getByRole('status')).toHaveTextContent('No match');
     fireEvent.click(screen.getByRole('button', { name: '+ Add new person' }));
 
     expect(screen.getByLabelText('Full name')).toHaveValue('Meera Iyer');
@@ -215,7 +215,7 @@ describe('Team members: platform members and people not on I2HUB, in one list', 
     search.mockRejectedValue(new Error('offline'));
     render(<Form typeId="ug_stem_project" />);
     await typeName('Rohan');
-    expect(screen.getByRole('status')).toHaveTextContent('Search failed. Try again.');
+    expect(within(screen.getByTestId('team-typeahead')).getByRole('status')).toHaveTextContent('Search failed. Try again.');
   });
 
   it('shows an older plain team line as added people', () => {

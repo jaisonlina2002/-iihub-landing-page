@@ -114,7 +114,7 @@ export function AvailabilityPicker({ id, label, value, invalid, describedBy, onC
   const emit = (d: Set<number>, o: string, c: string) => onChange(formatAvailability(d, o, c));
   return (
     <div className="mt-1.5 space-y-2" aria-describedby={describedBy}>
-      <div role="group" aria-label={`${label}: days`} className="flex flex-wrap gap-1.5">
+      <div id={id} role="group" aria-label={`${label}: days`} className="flex flex-wrap gap-1.5">
         {DAYS.map((day, index) => {
           const on = days.has(index);
           return (
@@ -122,7 +122,6 @@ export function AvailabilityPicker({ id, label, value, invalid, describedBy, onC
               key={day}
               type="button"
               aria-pressed={on}
-              id={index === 0 ? id : undefined}
               onClick={() => {
                 const next = new Set(days);
                 if (on) next.delete(index);
@@ -215,7 +214,7 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
 
   if (!expanded) {
     return (
-      <div className="mt-1.5 flex items-center gap-2">
+      <div id={id} className="mt-1.5 flex items-center gap-2">
         {value ? (
           <>
             <a
@@ -235,7 +234,6 @@ export function MapPicker({ id, label, value, invalid, describedBy, onChange }: 
           </>
         ) : (
           <button
-            id={id}
             type="button"
             aria-describedby={describedBy}
             aria-expanded={false}

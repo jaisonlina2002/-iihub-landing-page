@@ -1176,7 +1176,12 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       const capped = (await api().get('/api/feed?limit=500').set(bearer(feedUserB.token)).expect(200)).body;
       expect(capped.posts.length).toBeLessThanOrEqual(50);
       const fifty = (await api().get('/api/feed?limit=50').set(bearer(feedUserB.token)).expect(200)).body;
-      expect(capped.posts.map((p: { id: string }) => p.id)).toEqual(fifty.posts.map((p: { id: string }) => p.id));
+      // Only this suite's posts: other test files publish into the same feed
+      // between the two requests (parallel workers), which is not what this checks.
+      const ours = (posts: { id: string; title?: string | null }[]) =>
+        posts.filter((p) => String(p.title ?? '').includes(suffix)).map((p) => p.id);
+      expect(ours(capped.posts)).toEqual(ours(fifty.posts));
+      expect(ours(fifty.posts).length).toBeGreaterThan(0);
       const zero = (await api().get('/api/feed?limit=0').set(bearer(feedUserB.token)).expect(200)).body;
       expect(zero.posts).toHaveLength(1);
     });
