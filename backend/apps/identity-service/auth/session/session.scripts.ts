@@ -28,7 +28,8 @@
 const IS_ALIVE = `
 local function alive(s, now, idleMs)
   local last = s.lastActiveAt or s.lastSeenAt
-  return (now - last) < idleMs and now < s.expiresAt
+  local cap = s.idleTimeoutMs or idleMs
+  return (now - last) < cap and now < s.expiresAt
 end
 local function endReason(s, now, idleMs)
   if now >= s.expiresAt then return 3 end

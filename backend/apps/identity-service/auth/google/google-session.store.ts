@@ -21,36 +21,46 @@ import {
 export class GoogleSessionStore {
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
-  async saveState(state: string, codeVerifier: string): Promise<void> {
+  async saveState(state: string, codeVerifier: string, rememberMe = false): Promise<void> {
     await this.redis.set(
       GOOGLE_REDIS_PREFIX.state + state,
-      codeVerifier,
+      JSON.stringify({ codeVerifier, rememberMe }),
       'EX',
       GOOGLE_STATE_TTL_SECONDS,
     );
   }
 
   /** Reads and deletes in one step, so a callback URL can never be replayed. */
-  async consumeState(state: string): Promise<string | null> {
-    return this.redis.getdel(GOOGLE_REDIS_PREFIX.state + state);
+  async consumeState(state: string): Promise<{ codeVerifier: string; rememberMe: boolean } | null> {
+    const raw = await this.redis.getdel(GOOGLE_REDIS_PREFIX.state + state);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { codeVerifier?: string; rememberMe?: boolean };
+      if (typeof parsed.codeVerifier === 'string') {
+        return { codeVerifier: parsed.codeVerifier, rememberMe: parsed.rememberMe === true };
+      }
+    } catch {
+      // Legacy plain-string state value.
+    }
+    return { codeVerifier: raw, rememberMe: false };
   }
 
-  async savePending(profile: GoogleProfile): Promise<string> {
+  async savePending(profile: GoogleProfile, rememberMe = false): Promise<string> {
     const ticket = randomBytes(32).toString('base64url');
     await this.redis.set(
       GOOGLE_REDIS_PREFIX.pending + ticket,
-      JSON.stringify(profile),
+      JSON.stringify({ ...profile, rememberMe }),
       'EX',
       GOOGLE_PENDING_TTL_SECONDS,
     );
     return ticket;
   }
 
-  async getPending(ticket: string): Promise<GoogleProfile | null> {
+  async getPending(ticket: string): Promise<(GoogleProfile & { rememberMe?: boolean }) | null> {
     const raw = await this.redis.get(GOOGLE_REDIS_PREFIX.pending + ticket);
     if (!raw) return null;
     try {
-      return JSON.parse(raw) as GoogleProfile;
+      return JSON.parse(raw) as GoogleProfile & { rememberMe?: boolean };
     } catch {
       return null;
     }

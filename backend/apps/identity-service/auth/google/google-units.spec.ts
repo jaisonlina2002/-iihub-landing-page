@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { HttpGoogleOAuthClient } from './google-oauth.client';
+import { GoogleSessionStore } from './google-session.store';
 import { readGoogleConfig } from './google.config';
 import { codeChallengeFor, newCodeVerifier, newState } from './pkce.util';
 
@@ -185,5 +186,86 @@ describe('HttpGoogleOAuthClient', () => {
       fetchMock.mockResolvedValueOnce(json({ sub: '1' }));
       await expect(client.fetchProfile('t')).rejects.toThrow(/no subject or email/);
     });
+  });
+});
+
+describe('GoogleSessionStore', () => {
+  let map: Map<string, string>;
+  let redis: {
+    set: jest.MockedFunction<(k: string, v: string, ...rest: unknown[]) => Promise<string>>;
+    getdel: jest.MockedFunction<(k: string) => Promise<string | null>>;
+    get: jest.MockedFunction<(k: string) => Promise<string | null>>;
+    del: jest.MockedFunction<(k: string) => Promise<number>>;
+  };
+  let store: GoogleSessionStore;
+
+  beforeEach(() => {
+    map = new Map<string, string>();
+    redis = {
+      set: jest.fn(async (k: string, v: string) => { map.set(k, v); return 'OK'; }),
+      getdel: jest.fn(async (k: string) => { const v = map.get(k) ?? null; map.delete(k); return v; }),
+      get: jest.fn(async (k: string) => map.get(k) ?? null),
+      del: jest.fn(async (k: string) => (map.delete(k) ? 1 : 0)),
+    };
+    store = new GoogleSessionStore(redis as never);
+  });
+
+  it('saveState with rememberMe=true round-trips through consumeState', async () => {
+    await store.saveState('s1', 'v1', true);
+    await expect(store.consumeState('s1')).resolves.toEqual({ codeVerifier: 'v1', rememberMe: true });
+  });
+
+  it('saveState with default rememberMe (false) round-trips through consumeState', async () => {
+    // Uses the default-parameter branch (rememberMe = false).
+    await store.saveState('s2', 'v2');
+    await expect(store.consumeState('s2')).resolves.toEqual({ codeVerifier: 'v2', rememberMe: false });
+  });
+
+  it('consumeState returns null when the key is missing (deleted after first use)', async () => {
+    await store.saveState('once', 'v', true);
+    await store.consumeState('once'); // consume
+    await expect(store.consumeState('once')).resolves.toBeNull();
+  });
+
+  it('consumeState falls back to legacy plain-string verifier (JSON.parse throws)', async () => {
+    // A plain string is not valid JSON — the catch block runs and returns rememberMe=false.
+    map.set('oauth:google:state:legacy', 'plain-verifier');
+    await expect(store.consumeState('legacy')).resolves.toEqual({ codeVerifier: 'plain-verifier', rememberMe: false });
+  });
+
+  it('consumeState uses legacy fallback when parsed JSON has no codeVerifier field', async () => {
+    // Valid JSON but no codeVerifier — hits the else branch of the type-check.
+    map.set('oauth:google:state:noverifier', JSON.stringify({ something: 'else' }));
+    // Falls through to the return at the bottom: treats the raw string as the verifier.
+    const result = await store.consumeState('noverifier');
+    expect(result).toEqual({ codeVerifier: JSON.stringify({ something: 'else' }), rememberMe: false });
+  });
+
+  it('savePending with rememberMe=true stores the flag and getPending returns it', async () => {
+    const ticket = await store.savePending({ sub: '1', email: 'a@b.test', emailVerified: true, name: 'A' }, true);
+    await expect(store.getPending(ticket)).resolves.toMatchObject({ sub: '1', rememberMe: true });
+  });
+
+  it('savePending with default rememberMe (false) omits the flag', async () => {
+    // Uses the default-parameter branch (rememberMe = false).
+    const ticket = await store.savePending({ sub: '2', email: 'b@b.test', emailVerified: false, name: 'B' });
+    const pending = await store.getPending(ticket);
+    expect(pending).toMatchObject({ sub: '2' });
+    expect(pending?.rememberMe).toBe(false);
+  });
+
+  it('getPending returns null when the key is missing', async () => {
+    await expect(store.getPending('no-such-ticket')).resolves.toBeNull();
+  });
+
+  it('getPending returns null when the stored JSON is malformed', async () => {
+    map.set('oauth:google:pending:bad', '{not-json');
+    await expect(store.getPending('bad')).resolves.toBeNull();
+  });
+
+  it('deletePending removes the pending profile', async () => {
+    const ticket = await store.savePending({ sub: '3', email: 'c@b.test', emailVerified: true, name: 'C' }, false);
+    await store.deletePending(ticket);
+    await expect(store.getPending(ticket)).resolves.toBeNull();
   });
 });
