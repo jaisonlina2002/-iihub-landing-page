@@ -29,7 +29,12 @@ import {
   LIFECYCLE_STATUSES,
   PROJECT_STAGES_BY_TYPE,
 } from '../../../feed-service/posts/post-visibility';
-import { sanitiseTeamMembers, TEAM_MEMBERS_KEY, TeamMembersError, type TeamMemberRecord } from '../../../feed-service/posts/team-members';
+import {
+  PERSON_KEYS,
+  SINGLE_PERSON_KEYS,
+  sanitisePeople,
+  PersonFieldsError,
+} from '../../../feed-service/posts/team-members';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../../notification-service/alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
@@ -168,7 +173,7 @@ export class PostsService {
     }
     this.checkDetails(dto.details);
     await this.validateProjectFields(dto.postType, dto.details);
-    await this.normaliseTeamMembers(dto.details);
+    await this.normalisePeople(dto.details);
     if (dto.details) dropHubLinks(dto.postType, dto.details);
     const post = await this.prisma.$transaction(async (tx) => {
       const created = await tx.post.create({
@@ -196,7 +201,7 @@ export class PostsService {
     const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
     if (!current) throw new NotFoundException(POST_NOT_FOUND);
     await this.validateProjectFields(dto.postType ?? current.postType, dto.details, postId);
-    await this.normaliseTeamMembers(dto.details);
+    await this.normalisePeople(dto.details);
     if (dto.postType !== undefined && !postTypeAllowedFor(dto.postType, current.accountType)) {
       throw new ForbiddenException(TYPE_NOT_ALLOWED);
     }
@@ -575,37 +580,46 @@ export class PostsService {
   }
 
   /**
-   * Team members (team-members.ts): a submitted JSON list is cleaned, and each
+   * People fields (team-members.ts): a submitted JSON list is cleaned, and each
    * platform member must be a live account. Their name and username are taken
-   * from the account, never from the request. An older plain-text line passes
-   * untouched. Rewrites `details.teamMembers` in place.
+   * from the account, never from the request. Older plain-text values pass
+   * untouched. Rewrites each structured person field in place.
    */
-  private async normaliseTeamMembers(details: Record<string, unknown> | undefined): Promise<void> {
-    const raw = details?.[TEAM_MEMBERS_KEY];
-    if (!details || typeof raw !== 'string' || !raw.trim().startsWith('[')) return;
-    let list: TeamMemberRecord[];
-    try {
-      list = sanitiseTeamMembers(raw);
-    } catch (error) {
-      if (error instanceof TeamMembersError) throw new BadRequestException(error.message);
-      throw error;
-    }
-    const ids = list.flatMap((member) => (member.userId ? [member.userId] : []));
+  private async normalisePeople(details: Record<string, unknown> | undefined): Promise<void> {
+    if (!details) return;
+    const fields = PERSON_KEYS.flatMap((key) => {
+      const raw = details[key];
+      if (typeof raw !== 'string' || !raw.trim().startsWith('[')) return [];
+      try {
+        return [{
+          key,
+          list: sanitisePeople(raw, (SINGLE_PERSON_KEYS as readonly string[]).includes(key) ? 1 : undefined),
+        }];
+      } catch (error) {
+        if (error instanceof PersonFieldsError) throw new BadRequestException(error.message);
+        throw error;
+      }
+    });
+    const ids = fields.flatMap(({ list }) => list.flatMap((member) => (member.userId ? [member.userId] : [])));
     if (ids.length > 0) {
       const accounts = await this.prisma.user.findMany({
         where: { id: { in: ids }, deletedAt: null, accountState: 'active' },
         select: { id: true, fullName: true, username: true },
       });
       const byId = new Map(accounts.map((account) => [account.id, account]));
-      for (const member of list) {
-        if (!member.userId) continue;
-        const account = byId.get(member.userId);
-        if (!account) throw new BadRequestException('A team member account was not found.');
-        member.name = account.fullName;
-        member.username = account.username;
+      for (const { list } of fields) {
+        for (const member of list) {
+          if (!member.userId) continue;
+          const account = byId.get(member.userId);
+          if (!account) throw new BadRequestException('A person account was not found.');
+          member.name = account.fullName;
+          member.username = account.username;
+        }
       }
     }
-    details[TEAM_MEMBERS_KEY] = list.length > 0 ? JSON.stringify(list) : '';
+    for (const { key, list } of fields) {
+      details[key] = list.length > 0 ? JSON.stringify(list) : '';
+    }
   }
 
   /**

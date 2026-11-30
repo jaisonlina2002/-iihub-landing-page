@@ -14,7 +14,7 @@ export function fieldsForAutofill(typeId: string): AutofillField[] {
       const options = field.options && isChoiceOptions(field.options)
         ? field.options.map((o) => ({ value: o.value, label: o.label }))
         : selectOptions(field).map((o) => ({ value: o, label: o }));
-      return { key: field.key, label: field.label, kind: field.kind, multiple: field.multiple === true, options };
+      return { key: field.key, label: field.label, kind: field.kind, multiple: field.multiple === true, options, personMode: field.personMode };
     }
     if (field.kind === "choice" && field.options && isChoiceOptions(field.options)) {
       return {
@@ -22,10 +22,11 @@ export function fieldsForAutofill(typeId: string): AutofillField[] {
         label: field.label,
         kind: field.kind,
         options: field.options.map((o) => ({ value: o.value, label: o.label })),
+        personMode: field.personMode,
       };
     }
     // A date-time is filled as its date (the time stays for the author); a map location as a link.
     const kind = field.kind === "datetime" ? "date" : field.kind === "map" ? "url" : field.kind;
-    return { key: field.key, label: field.label, kind, acceptsEmail: field.acceptsEmail === true };
+    return { key: field.key, label: field.label, kind, acceptsEmail: field.acceptsEmail === true, personMode: field.personMode };
   });
 }

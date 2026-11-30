@@ -2,10 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 
 import TypeFields from './TypeFields';
-import { searchAccounts, suggestAccounts } from '@/features/identity/api/account';
+import { searchAccounts } from '@/features/identity/api/account';
 
-jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn(), searchAccounts: jest.fn() }));
-const suggest = suggestAccounts as jest.MockedFunction<typeof suggestAccounts>;
+jest.mock('@/features/identity/api/account', () => ({ searchAccounts: jest.fn() }));
 const search = searchAccounts as jest.MockedFunction<typeof searchAccounts>;
 
 function Form({ typeId, initial = {} }: { typeId: string; initial?: Record<string, string> }) {
@@ -21,7 +20,6 @@ const valuesNow = () => JSON.parse(screen.getByTestId('values').textContent ?? '
 
 beforeEach(() => {
   jest.useFakeTimers();
-  suggest.mockReset();
   search.mockReset();
 });
 afterEach(() => jest.useRealTimers());
@@ -77,80 +75,64 @@ describe('Application link or email', () => {
   });
 });
 
-describe('Co-authors and mentor: click a name to see the platform account', () => {
-  const rohan = { id: 'r1', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
+const PERSON_FIELDS = [
+  { typeId: 'ug_stem_project', key: 'mentor', label: 'Faculty mentor', single: true },
+  { typeId: 'pg_project', key: 'guide', label: 'Thesis guide', single: true },
+  { typeId: 'thesis', key: 'supervisor', label: 'Supervisor', single: true },
+  { typeId: 'research_paper', key: 'coauthors', label: 'Co-authors', single: false },
+] as const;
 
-  it('opens the matching account details when an entered co-author is clicked', async () => {
-    suggest.mockResolvedValue([rohan]);
-    render(<Form typeId="research_paper" initial={{ coauthors: 'Asha Rao, Rohan Sharma (Firmware)' }} />);
-    const box = screen.getByLabelText('Co-authors') as HTMLInputElement;
-    expect(screen.queryByRole('listbox')).toBeNull();
-
-    box.focus();
-    box.setSelectionRange(13, 13); // inside "Rohan Sharma"
-    fireEvent.click(box);
+describe.each(PERSON_FIELDS)('$label person field', ({ typeId, key, label, single }) => {
+  const person = { id: '11111111-2222-4333-8444-555555555555', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
+  const members = () => JSON.parse(valuesNow()[key] || '[]');
+  const searchFor = async (name: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: name } });
     await flush();
+  };
 
-    expect(suggest).toHaveBeenCalledWith('Rohan Sharma');
-    const option = within(screen.getByRole('listbox')).getByRole('option');
-    expect(option).toHaveTextContent('Rohan Sharma');
-    expect(option).toHaveTextContent('IIT Patna');
-    expect(option).toHaveTextContent('Tagged');
-
-    // Confirming the same person keeps their "(role)" and the other names.
-    fireEvent.click(option);
-    expect(valuesNow().coauthors).toBe('Asha Rao, Rohan Sharma (Firmware)');
-    expect(screen.queryByRole('listbox')).toBeNull();
+  it('adds and removes a platform member', async () => {
+    search.mockResolvedValue([person]);
+    render(<Form typeId={typeId} />);
+    await searchFor('Rohan');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Rohan Sharma' }));
+    expect(members()).toEqual([{ userId: person.id, name: person.fullName, username: person.username }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Rohan Sharma' }));
+    expect(valuesNow()[key]).toBe('');
   });
 
-  it('replaces only the clicked name when a different account is picked', async () => {
-    suggest.mockResolvedValue([
-      { id: 'r1', fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null },
-      { id: 'r2', fullName: 'Rohan Sharmaa', username: 'rohan.s1', affiliation: 'NIT Trichy', avatarUrl: null },
-    ]);
-    render(<Form typeId="research_paper" initial={{ coauthors: 'Asha Rao, Rohan Sharma' }} />);
-    const box = screen.getByLabelText('Co-authors') as HTMLInputElement;
-    box.focus();
-    box.setSelectionRange(12, 12);
-    fireEvent.click(box);
-    await flush();
-    fireEvent.click(screen.getByRole('option', { name: /NIT Trichy/ }));
-    expect(valuesNow().coauthors).toBe('Asha Rao, Rohan Sharmaa');
+  it('adds an outside person with the shared details form', async () => {
+    search.mockResolvedValue([]);
+    render(<Form typeId={typeId} />);
+    await searchFor('Meera Iyer');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add new person' }));
+    expect(screen.getByLabelText('Full name')).toHaveValue('Meera Iyer');
+    fireEvent.change(screen.getByLabelText('Organisation'), { target: { value: 'IISc' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'Advisor' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'meera@iisc.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(members()).toEqual([{ name: 'Meera Iyer', organisation: 'IISc', role: 'Advisor', email: 'meera@iisc.ac.in' }]);
   });
 
-  it('shows nothing invented for a name with no platform account', async () => {
-    suggest.mockResolvedValue([]);
-    render(<Form typeId="ug_stem_project" initial={{ mentor: 'Dr. Unknown Person' }} />);
-    const box = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
-    box.focus();
-    box.setSelectionRange(3, 3);
-    fireEvent.click(box);
-    await flush();
-    expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByTestId('team-typeahead')).toHaveTextContent('No users found for “Dr. Unknown Person”');
+  it('reads legacy plain text as removable person chips', () => {
+    const legacy = key === 'coauthors' ? 'Asha Rao, Rohan Sharma' : 'Dr. K. Venkataraman (IISc)';
+    render(<Form typeId={typeId} initial={{ [key]: legacy }} />);
+    const added = screen.getByRole('list', { name: `${label}: added` });
+    expect(added).toHaveTextContent(key === 'coauthors' ? 'Asha Rao' : 'Dr. K. Venkataraman');
+    expect(added).not.toHaveTextContent('[');
+    fireEvent.click(within(added).getByRole('button', { name: /Remove/ }));
+    expect(valuesNow()[key]).toBe(key === 'coauthors' ? JSON.stringify([{ name: 'Rohan Sharma' }]) : '');
   });
 
-  it('opens the mentor’s account on click (single-person field)', async () => {
-    suggest.mockResolvedValue([{ id: 'k1', fullName: 'Dr. K. Venkataraman', username: 'k.venkataraman', affiliation: 'IISc', avatarUrl: null }]);
-    render(<Form typeId="ug_stem_project" initial={{ mentor: 'Dr. K. Venkataraman (IISc)' }} />);
-    const box = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
-    box.focus();
-    box.setSelectionRange(5, 5);
-    fireEvent.click(box);
-    await flush();
-    expect(suggest).toHaveBeenCalledWith('Dr. K. Venkataraman');
-    expect(within(screen.getByRole('listbox')).getByRole('option')).toHaveTextContent('Tagged');
-  });
-
-  it('still opens on typing, as before', async () => {
-    suggest.mockResolvedValue([rohan]);
-    render(<Form typeId="research_paper" />);
-    fireEvent.change(screen.getByLabelText('Co-authors'), { target: { value: 'Roh' } });
-    await flush();
-    const option = within(screen.getByRole('listbox')).getByRole('option');
-    expect(option).toHaveTextContent('Rohan Sharma');
-    expect(option).not.toHaveTextContent('Tagged');
-  });
+  if (single) {
+    it('replaces the existing person when a new platform member is added', async () => {
+      search.mockResolvedValue([person]);
+      render(<Form typeId={typeId} initial={{ [key]: JSON.stringify([{ userId: 'old-account', name: 'Old person' }]) }} />);
+      await searchFor('Rohan');
+      fireEvent.click(screen.getByRole('button', { name: 'Add Rohan Sharma' }));
+      expect(members()).toEqual([{ userId: person.id, name: person.fullName, username: person.username }]);
+      expect(members()).toHaveLength(1);
+    });
+  }
 });
 
 describe('Team members: platform members and people not on I2HUB, in one list', () => {

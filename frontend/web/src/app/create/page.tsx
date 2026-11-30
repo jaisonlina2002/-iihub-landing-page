@@ -49,6 +49,7 @@ import {
   IP_SUGGESTS_NDA,
   isNdaGatedDetails,
   isPatented as recordIsPatented,
+  parsePersonEntries,
   PATENT_DETAIL_FIELDS,
   PROJECT_TYPE_IDS,
   type DetailErrors,
@@ -614,10 +615,11 @@ function CreatePostForm() {
     const filled: string[] = [];
     const kept: string[] = [];
 
-    const offer = (key: string, label: string, value: string | undefined) => {
+    const offer = (key: string, label: string, value: string | undefined, personMode?: "single" | "list") => {
       if (!value) return;
       const have = (current[key] ?? "").trim();
-      if (have) {
+      const emptyPeople = personMode && have.startsWith("[") && parsePersonEntries(have).length === 0;
+      if (have && !emptyPeople) {
         if (have !== value) kept.push(label);
         return;
       }
@@ -626,7 +628,7 @@ function CreatePostForm() {
     };
 
     offer("title", formCfg.titleLabel || "Title", found.title);
-    for (const field of fields) offer(field.key, field.label, found.fields[field.key]);
+    for (const field of fields) offer(field.key, field.label, found.fields[field.key], field.personMode);
     offer("body", "Description", found.body);
     if (hasHub) for (const key of HUB_KEYS) offer(key, HUB_LABEL[key], found.hub[key]);
     const foundTags = found.tags.join(", ");

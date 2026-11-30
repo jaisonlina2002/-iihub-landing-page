@@ -38,6 +38,8 @@ export interface AutofillField {
   multiple?: boolean;
   /** url: an email address is accepted too. */
   acceptsEmail?: boolean;
+  /** Person fields are saved as lists; document matches become outside people. */
+  personMode?: "single" | "list";
 }
 
 /** The IP protection codes a document's patent wording can point to. */
@@ -290,6 +292,10 @@ function matchOptions(value: string, options: readonly { value: string; label: s
 function convert(field: AutofillField, raw: string): string | undefined {
   const value = raw.trim();
   if (!value) return undefined;
+  if (field.personMode) {
+    const name = clipText(value, 120);
+    return name ? JSON.stringify([{ name }]) : undefined;
+  }
   switch (field.kind) {
     case "number":
       return parseNumber(value);

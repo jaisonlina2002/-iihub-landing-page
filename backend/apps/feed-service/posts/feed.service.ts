@@ -21,7 +21,7 @@ import {
   viewerScope,
   visiblePostWhere,
 } from './post-visibility';
-import { publicTeamMembers, TEAM_MEMBERS_KEY } from './team-members';
+import { PERSON_KEYS, publicPeople, SINGLE_PERSON_KEYS } from './team-members';
 
 /**
  * M2-5-PST-09: the feed of published posts. A published post is readable by
@@ -223,8 +223,12 @@ export function publicDetails(raw: unknown): Record<string, string> {
     if (key === 'tags' || key === 'fields' || key === IP_CONSENT_KEY || typeof value !== 'string') continue;
     const text = value.trim();
     if (!text) continue;
-    // The team list is JSON: never cut mid-way, and never with emails or account ids.
-    out[key] = key === TEAM_MEMBERS_KEY && text.startsWith('[') ? publicTeamMembers(text) : text.slice(0, DETAIL_VALUE_MAX);
+    // Person lists are JSON: never cut mid-way, and never expose emails or account ids.
+    const personField = (PERSON_KEYS as readonly string[]).includes(key);
+    const maxPeople = (SINGLE_PERSON_KEYS as readonly string[]).includes(key) ? 1 : undefined;
+    out[key] = personField && text.startsWith('[')
+      ? publicPeople(text, maxPeople)
+      : text.slice(0, DETAIL_VALUE_MAX);
     if (Object.keys(out).length >= DETAIL_KEYS_MAX) break;
   }
   return out;

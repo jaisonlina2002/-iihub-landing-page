@@ -139,6 +139,30 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect(await debits(user)).toBe(0);
     });
 
+    it('requires live person accounts and stores their account-backed identity', async () => {
+      const author = await newUser();
+      const mentorId = await newUser();
+      const mentor = await prisma.user.findUniqueOrThrow({ where: { id: mentorId } });
+      const { id } = await posts.createDraft(author, {
+        postType: 'ug_stem_project',
+        details: {
+          mentor: JSON.stringify([{ userId: mentorId, name: 'Spoofed Name', username: 'spoofed' }]),
+        },
+      });
+      draftIds.push(id);
+      const saved = await prisma.post.findUniqueOrThrow({ where: { id } });
+      expect(JSON.parse((saved.details as Record<string, string>).mentor)).toEqual([
+        { userId: mentorId, name: mentor.fullName, username: mentor.username },
+      ]);
+
+      await expect(posts.createDraft(author, {
+        postType: 'ug_stem_project',
+        details: {
+          mentor: JSON.stringify([{ userId: randomUUID(), name: 'Not an account' }]),
+        },
+      })).rejects.toThrow('A person account was not found.');
+    });
+
     it('edits and resumes a draft without touching credits', async () => {
       const user = await newUser();
       await withCredits(user, 2);

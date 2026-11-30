@@ -53,9 +53,8 @@ jest.mock('@/features/post/api/post-attachments', () => ({
   removePostAttachment: jest.fn(),
 }));
 
-// The person fields (Team members, Faculty mentor) only ever suggest real
-// platform accounts from `GET /api/account/suggest`; this is that directory.
-jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn(), searchAccounts: jest.fn() }));
+// Person fields search the platform account directory.
+jest.mock('@/features/identity/api/account', () => ({ searchAccounts: jest.fn() }));
 
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/features/wallet/credits').fetchCreditState as jest.Mock;
@@ -71,14 +70,14 @@ const listPostAttachments = jest.requireMock('@/features/post/api/post-attachmen
   .listPostAttachments as jest.Mock;
 const removePostAttachment = jest.requireMock('@/features/post/api/post-attachments')
   .removePostAttachment as jest.Mock;
-const suggestAccounts = jest.requireMock('@/features/identity/api/account').suggestAccounts as jest.Mock;
+const searchAccounts = jest.requireMock('@/features/identity/api/account').searchAccounts as jest.Mock;
 const hasInAppHistory = jest.requireMock('@/shared/ui/inAppHistory').hasInAppHistory as jest.Mock;
 
 /** The platform directory the person fields search - real accounts only. */
 const DIRECTORY = [
-  { username: 'dr.rao', fullName: 'Dr. Rao', avatarUrl: null, affiliation: 'IISc' },
-  { username: 'asha.rao', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
-  { username: 'rohan.sharma', fullName: 'Rohan Sharma', avatarUrl: null, affiliation: 'NIT Trichy' },
+  { id: '11111111-2222-4333-8444-555555555551', username: 'dr.rao', fullName: 'Dr. Rao', avatarUrl: null, affiliation: 'IISc' },
+  { id: '11111111-2222-4333-8444-555555555552', username: 'asha.rao', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
+  { id: '11111111-2222-4333-8444-555555555553', username: 'rohan.sharma', fullName: 'Rohan Sharma', avatarUrl: null, affiliation: 'NIT Trichy' },
 ];
 
 const CATALOG = {
@@ -173,13 +172,12 @@ async function pickFirstType(stayBasic = false) {
 async function fillUgStemRequired() {
   fireEvent.change(screen.getByLabelText('College / institution'), { target: { value: 'IIT Patna' } });
   fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
-  fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
+  fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao' } });
   fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'IN_PROGRESS' } });
   fireEvent.change(screen.getByLabelText('Project stage'), { target: { value: 'Prototype' } });
-  // Pick-to-add: the mentor name enters the form only once the live directory
-  // has confirmed it. Settle it on slide 2 before moving to the IP fields.
+  // The mentor is saved as a directory-backed person, not free text.
   await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
-  fireEvent.blur(screen.getByLabelText('Faculty mentor'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Dr. Rao' }));
   goToDetails();
   fireEvent.change(screen.getByLabelText('IP protection'), { target: { value: 'OPEN_SOURCE' } });
   fireEvent.change(screen.getByLabelText('Content access'), { target: { value: 'PUBLIC' } });
@@ -230,8 +228,8 @@ function resetMocks() {
   removePostAttachment.mockReset();
   removePostAttachment.mockResolvedValue(undefined);
   // The person fields ask the directory for matches, never a hardcoded list.
-  suggestAccounts.mockReset();
-  suggestAccounts.mockImplementation(async (query: string) => {
+  searchAccounts.mockReset();
+  searchAccounts.mockImplementation(async (query: string) => {
     const needle = query.trim().toLowerCase();
     return DIRECTORY.filter((row) => row.fullName.toLowerCase().includes(needle));
   });
@@ -644,7 +642,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       details: {
         institution: 'IIT Patna',
         domain: 'Agriculture',
-        mentor: 'Dr. Rao (IISc)',
+        mentor: JSON.stringify([{ userId: '11111111-2222-4333-8444-555555555551', name: 'Dr. Rao', username: 'dr.rao' }]),
         projectStage: 'Prototype',
         lifecycleStatus: 'IN_PROGRESS',
         ipProtection: 'OPEN_SOURCE',
@@ -1038,12 +1036,9 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Project Title'), {
       target: { value: 'My LoRa title' },
     });
-    fireEvent.change(screen.getByLabelText('Faculty mentor'), {
-      target: { value: 'Dr. Rao' },
-    });
-    // Pick-to-add: wait for the directory to confirm the name before leaving
-    // the type - an unanswered search dies with the field's unmount.
+    fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao' } });
     await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Dr. Rao' }));
 
     await pickType('Hackathon', true);
     expect(screen.queryByLabelText('Project Title')).toBeNull();
@@ -1054,7 +1049,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
     await pickType('UG STEM Project', true);
     expect(screen.getByLabelText('Project Title')).toHaveValue('My LoRa title');
-    expect(screen.getByLabelText('Faculty mentor')).toHaveValue('Dr. Rao');
+    expect(screen.getByRole('list', { name: 'Faculty mentor: added' })).toHaveTextContent('Dr. Rao');
 
     await pickType('Hackathon', true);
     expect(screen.getByLabelText('Organising college / body')).toHaveValue('ISRO');
