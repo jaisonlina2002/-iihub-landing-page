@@ -119,7 +119,7 @@ describe.each(PERSON_FIELDS)('$label person field', ({ typeId, key, label, singl
     const added = screen.getByRole('list', { name: `${label}: added` });
     expect(added).toHaveTextContent(key === 'coauthors' ? 'Asha Rao' : 'Dr. K. Venkataraman');
     expect(added).not.toHaveTextContent('[');
-    fireEvent.click(within(added).getByRole('button', { name: /Remove/ }));
+    fireEvent.click(within(added).getByRole('button', { name: 'Remove Asha Rao' }));
     expect(valuesNow()[key]).toBe(key === 'coauthors' ? JSON.stringify([{ name: 'Rohan Sharma' }]) : '');
   });
 
