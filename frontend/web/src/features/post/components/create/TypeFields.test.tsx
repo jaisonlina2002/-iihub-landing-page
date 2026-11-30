@@ -115,11 +115,12 @@ describe.each(PERSON_FIELDS)('$label person field', ({ typeId, key, label, singl
 
   it('reads legacy plain text as removable person chips', () => {
     const legacy = key === 'coauthors' ? 'Asha Rao, Rohan Sharma' : 'Dr. K. Venkataraman (IISc)';
+    const firstName = key === 'coauthors' ? 'Asha Rao' : 'Dr. K. Venkataraman';
     render(<Form typeId={typeId} initial={{ [key]: legacy }} />);
     const added = screen.getByRole('list', { name: `${label}: added` });
-    expect(added).toHaveTextContent(key === 'coauthors' ? 'Asha Rao' : 'Dr. K. Venkataraman');
+    expect(added).toHaveTextContent(firstName);
     expect(added).not.toHaveTextContent('[');
-    fireEvent.click(within(added).getByRole('button', { name: 'Remove Asha Rao' }));
+    fireEvent.click(within(added).getByRole('button', { name: `Remove ${firstName}` }));
     expect(valuesNow()[key]).toBe(key === 'coauthors' ? JSON.stringify([{ name: 'Rohan Sharma' }]) : '');
   });
 
