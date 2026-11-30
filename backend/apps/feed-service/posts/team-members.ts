@@ -1,5 +1,5 @@
 /**
- * A project's "Team members" (`details.teamMembers`).
+ * Structured people stored as a JSON list in post details.
  *
  * Saved as a JSON list in the details string:
  *   platform member  { "userId": "<uuid>", "name": "...", "username": "..." }
@@ -9,12 +9,22 @@
  * name or email. Older posts hold a plain "Name (Role), Name" line, which is
  * read as names and left as it is.
  *
- * The public feed gets {@link publicTeamMembers}: names, roles and usernames
+ * The public feed gets {@link publicPeople}: names, roles and usernames
  * only. Emails and account ids never leave the server.
  */
 
-export const TEAM_MEMBERS_KEY = 'teamMembers';
-export const TEAM_MEMBERS_MAX = 20;
+export const PEOPLE_MAX = 20;
+export const PERSON_KEYS = [
+  'teamMembers',
+  'mentor',
+  'guide',
+  'supervisor',
+  'coauthors',
+  'founders',
+  'collaborators',
+  'members',
+] as const;
+export const SINGLE_PERSON_KEYS = ['mentor', 'guide', 'supervisor'] as const;
 const NAME_MAX = 120;
 const ORG_MAX = 120;
 const ROLE_MAX = 80;
@@ -22,7 +32,7 @@ const EMAIL_MAX = 254;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}$/i;
 
-export interface TeamMemberRecord {
+export interface PersonRecord {
   userId?: string;
   name: string;
   username?: string;
@@ -32,7 +42,7 @@ export interface TeamMemberRecord {
 }
 
 /** Thrown with a message the author can act on. */
-export class TeamMembersError extends Error {}
+export class PersonFieldsError extends Error {}
 
 /** Trims, drops control characters and caps the length; '' when nothing is left. */
 function clean(value: unknown, max: number): string {
@@ -43,11 +53,11 @@ function clean(value: unknown, max: number): string {
 }
 
 /** The stored list, or null for an older plain-text line (or nothing). */
-export function parseTeamMembers(raw: unknown): TeamMemberRecord[] | null {
+export function parsePeople(raw: unknown): PersonRecord[] | null {
   if (typeof raw !== 'string' || !raw.trim().startsWith('[')) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as TeamMemberRecord[]) : null;
+    return Array.isArray(parsed) ? (parsed as PersonRecord[]) : null;
   } catch {
     return null;
   }
@@ -56,39 +66,41 @@ export function parseTeamMembers(raw: unknown): TeamMemberRecord[] | null {
 /**
  * Checks and cleans a submitted list (before the account lookup): the shape,
  * lengths, email format, the size of the team, and duplicates (the same
- * account twice, or the same outside person twice). Throws TeamMembersError.
+ * account twice, or the same outside person twice). Throws PersonFieldsError.
  */
-export function sanitiseTeamMembers(raw: unknown): TeamMemberRecord[] {
+export function sanitisePeople(raw: unknown, maxMembers = PEOPLE_MAX): PersonRecord[] {
   let list: unknown;
   try {
     list = JSON.parse(String(raw));
   } catch {
-    throw new TeamMembersError('Team members could not be read. Remove and add them again.');
+    throw new PersonFieldsError('People could not be read. Remove and add them again.');
   }
-  if (!Array.isArray(list)) throw new TeamMembersError('Team members could not be read. Remove and add them again.');
-  if (list.length > TEAM_MEMBERS_MAX) throw new TeamMembersError(`A team can list at most ${TEAM_MEMBERS_MAX} members.`);
+  if (!Array.isArray(list)) throw new PersonFieldsError('People could not be read. Remove and add them again.');
+  if (list.length > maxMembers) {
+    throw new PersonFieldsError(maxMembers === 1 ? 'A person field can list at most one person.' : `A list can include at most ${maxMembers} people.`);
+  }
 
-  const out: TeamMemberRecord[] = [];
+  const out: PersonRecord[] = [];
   const seen = new Set<string>();
   for (const item of list) {
-    if (!item || typeof item !== 'object') throw new TeamMembersError('Team members could not be read. Remove and add them again.');
+    if (!item || typeof item !== 'object') throw new PersonFieldsError('People could not be read. Remove and add them again.');
     const entry = item as Record<string, unknown>;
     const name = clean(entry.name, NAME_MAX);
-    const userId = typeof entry.userId === 'string' ? entry.userId.trim() : '';
+    const userId = typeof entry.userId === 'string' ? entry.userId.trim().toLowerCase() : '';
     if (userId) {
-      if (!UUID.test(userId)) throw new TeamMembersError('A team member account was not found.');
+      if (!UUID.test(userId)) throw new PersonFieldsError('A person account was not found.');
       if (seen.has(`u:${userId.toLowerCase()}`)) continue;
       seen.add(`u:${userId.toLowerCase()}`);
       out.push({ userId, name });
       continue;
     }
-    if (!name) throw new TeamMembersError('Each team member needs a name.');
+    if (!name) throw new PersonFieldsError('Each person needs a name.');
     const email = clean(entry.email, EMAIL_MAX).toLowerCase();
-    if (email && !EMAIL.test(email)) throw new TeamMembersError(`Enter a valid email for ${name}.`);
+    if (email && !EMAIL.test(email)) throw new PersonFieldsError(`Enter a valid email for ${name}.`);
     const key = email ? `e:${email}` : `n:${name.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const record: TeamMemberRecord = { name };
+    const record: PersonRecord = { name };
     const organisation = clean(entry.organisation, ORG_MAX);
     const role = clean(entry.role, ROLE_MAX);
     if (organisation) record.organisation = organisation;
@@ -100,12 +112,12 @@ export function sanitiseTeamMembers(raw: unknown): TeamMemberRecord[] {
 }
 
 /** What everyone may see: name, role, organisation and (platform members) the username. */
-export function publicTeamMembers(raw: string): string {
-  const list = parseTeamMembers(raw);
+export function publicPeople(raw: string, maxMembers = PEOPLE_MAX): string {
+  const list = parsePeople(raw);
   if (!list) return ''; // unreadable JSON shows nothing rather than leaking its raw text
   const shown = list
     .filter((member) => member && typeof member.name === 'string' && member.name.trim())
-    .slice(0, TEAM_MEMBERS_MAX)
+    .slice(0, maxMembers)
     .map((member) => {
       const out: Record<string, string> = { name: clean(member.name, NAME_MAX) };
       if (member.userId && member.username) out.username = clean(member.username, 60);

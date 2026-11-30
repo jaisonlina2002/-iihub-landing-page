@@ -1,6 +1,7 @@
 import {
   cardView, detailErrors, displayValue, fieldText, isEmail, isPatented, joinMulti,
-  isNdaGatedDetails, PATENT_DETAIL_FIELDS, patentDetailsOf, schemaFor, splitMulti, TEAM_MEMBER_KEYS,
+  isNdaGatedDetails, parsePersonEntries, PATENT_DETAIL_FIELDS, patentDetailsOf, schemaFor, splitMulti,
+  SINGLE_PERSON_KEYS, TEAM_MEMBER_KEYS,
   TYPE_ORDER, type FieldDef,
 } from './post-schema';
 
@@ -149,6 +150,52 @@ describe('Every filled field reaches the published post', () => {
       { key: 'constraints', label: 'Technical constraints', value: 'Under 500 g and 5 W' },
       { key: 'criteria', label: 'Evaluation criteria', value: 'Accuracy above 90% on field samples' },
     ]));
+  });
+});
+
+describe('structured person fields', () => {
+  const people = JSON.stringify([
+    { userId: 'account-id', name: 'Rohan Sharma', username: 'rohan.s', email: 'private@example.test' },
+    { name: 'Meera Iyer', organisation: 'IISc', role: 'Advisor', email: 'meera@example.test' },
+  ]);
+
+  it.each([
+    ['ug_stem_project', 'mentor', false],
+    ['pg_project', 'guide', true],
+    ['thesis', 'supervisor', true],
+    ['research_paper', 'coauthors', true],
+  ] as const)('reads %s.%s as names and validates its required state', (typeId, key, required) => {
+    const definition = field(typeId, key);
+    expect(definition.personMode).toBe(key === 'coauthors' ? 'list' : 'single');
+    expect(definition.required).toBe(required);
+    expect(displayValue(definition, people)).toBe('Rohan Sharma, Meera Iyer');
+    expect(fieldText(typeId, { [key]: people }, key)).toBe('Rohan Sharma, Meera Iyer');
+    expect(fieldText(typeId, { [key]: 'Dr. K. Venkataraman (IISc)' }, key)).toBe('Dr. K. Venkataraman');
+    if (required) expect(detailErrors(typeId, { [key]: '[]' })[key]).toMatch(/required/);
+    else expect(detailErrors(typeId, { [key]: '[]' })[key]).toBeUndefined();
+  });
+
+  it('parses old comma-separated values as person entries', () => {
+    expect(parsePersonEntries('Dr. K. Venkataraman (IISc), Asha Rao')).toEqual([
+      { name: 'Dr. K. Venkataraman', role: 'IISc' },
+      { name: 'Asha Rao', role: undefined },
+    ]);
+  });
+
+  it('shows person names, never serialized JSON, in the card view', () => {
+    const mentor = cardView('ug_stem_project', { mentor: people }).lead;
+    const guide = cardView('pg_project', { guide: people }).lead;
+    const supervisor = cardView('thesis', { supervisor: people }).lead;
+    const coauthors = cardView('research_paper', { coauthors: people }).lead;
+    for (const fact of [mentor, guide, supervisor, coauthors]) {
+      expect(fact?.value).toBe('Rohan Sharma, Meera Iyer');
+      expect(fact?.value).not.toContain('userId');
+      expect(fact?.value).not.toContain('private@example.test');
+    }
+  });
+
+  it('keeps only single-person keys in the single-person mode', () => {
+    expect(SINGLE_PERSON_KEYS).toEqual(['mentor', 'guide', 'supervisor']);
   });
 });
 

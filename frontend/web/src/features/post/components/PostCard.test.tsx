@@ -362,9 +362,39 @@ describe('PostCard: the mentor pill and the Team Project badge', () => {
   });
 
   it('says Guide for a guided project', () => {
-    card({ postType: 'pg_project', details: { guide: 'Prof. A. Nair', teamMembers: 'Ravi Kumar (CS)' } });
+    card({
+      postType: 'pg_project',
+      details: {
+        guide: JSON.stringify([{ name: 'Prof. A. Nair', email: 'private@example.test' }]),
+        teamMembers: 'Ravi Kumar (CS)',
+      },
+    });
     expect(screen.getByText('Guide:')).toBeInTheDocument();
+    expect(screen.getByText('Prof. A. Nair')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Team Project: Ravi Kumar/ })).toBeInTheDocument();
+  });
+
+  it('shows names from structured supervisor details, never the serialized JSON', () => {
+    const stored = JSON.stringify([{ userId: 'private-id', name: 'Dr. K. Venkataraman', email: 'private@example.test' }]);
+    card({ postType: 'thesis', details: { supervisor: stored } });
+    expect(screen.getByText('Dr. K. Venkataraman')).toBeInTheDocument();
+    expect(screen.queryByText(stored)).toBeNull();
+  });
+
+  it('opens co-author entries and links platform people to their profile', () => {
+    const stored = JSON.stringify([
+      { userId: 'private-id', name: 'Rohan Sharma', username: 'rohan.s', email: 'private@example.test' },
+      { name: 'Meera Iyer', organisation: 'IISc', email: 'meera@example.test' },
+    ]);
+    card({ postType: 'research_paper', details: { coauthors: stored } });
+    fireEvent.click(screen.getByRole('button', { name: /Co-authors: Rohan Sharma, Meera Iyer/ }));
+    const list = screen.getByRole('dialog', { name: 'Co-authors' });
+    expect(within(list).getByText('Meera Iyer')).toBeInTheDocument();
+    expect(within(list).queryByRole('link', { name: 'Meera Iyer' })).toBeNull();
+    fireEvent.click(within(list).getByRole('button', { name: 'View profile of Rohan Sharma' }));
+    const profile = screen.getByRole('dialog', { name: 'Co-author profile' });
+    expect(within(profile).getByRole('link', { name: 'Rohan Sharma' })).toHaveAttribute('href', '/profile/rohan.s');
+    expect(within(profile).queryByText(/private@example\.test|private-id/)).toBeNull();
   });
 
   it('prints no row at all when there is neither mentor nor team', () => {

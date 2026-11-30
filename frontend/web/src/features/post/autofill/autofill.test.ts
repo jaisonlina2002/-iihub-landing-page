@@ -55,6 +55,18 @@ describe('auto-fill for the new field options', () => {
       ).fields.applyLink,
     ).toBeUndefined();
   });
+
+  it.each([
+    ['ug_stem_project', 'Faculty mentor', 'mentor'],
+    ['pg_project', 'Thesis guide', 'guide'],
+    ['thesis', 'Supervisor', 'supervisor'],
+    ['research_paper', 'Co-authors', 'coauthors'],
+  ])('adds a document-found %s person as an unlinked person entry', (typeId, label, key) => {
+    const fields = fieldsForAutofill(typeId);
+    const result = autofillFromText(`${label}: Dr. Rao`, typeId, fields);
+    expect(result.fields[key]).toBeDefined();
+    expect(JSON.parse(result.fields[key]!)).toEqual([{ name: 'Dr. Rao' }]);
+  });
 });
 
 describe('autofill coverage for all post types', () => {

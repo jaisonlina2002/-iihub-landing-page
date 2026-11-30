@@ -13,7 +13,7 @@ Writing a post: type fields, uploads, file access.
 | `NotifyStudentsPanel.tsx` | Component: notify students panel. |
 | `TypeFields.tsx` | Component: type fields. |
 | `PickerFields.tsx` | Date + time, availability (days and hours) and map location pickers for the create form. |
-| `TeamMembersField.tsx` | Team members: search platform members or add someone not on I2HUB, in one list. |
+| `TeamMembersField.tsx` | Shared person picker: search platform members or add someone not on I2HUB; supports single-person and list fields. |
 
 Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 

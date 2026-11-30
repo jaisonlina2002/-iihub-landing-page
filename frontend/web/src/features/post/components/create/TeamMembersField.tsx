@@ -3,12 +3,17 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { searchAccounts, type AccountSuggestion } from "@/features/identity/api/account";
-import type { FieldDef } from "@/features/post/post-schema";
+import {
+  parsePersonEntries,
+  serializePersonEntries,
+  type FieldDef,
+  type PersonEntry,
+} from "@/features/post/post-schema";
 import { initialsOf } from "@/shared/utils/text";
 
 /**
- * A project's Team members: platform members found by search, and people who
- * are not on I2HUB added by hand, in one list.
+ * Shared person picker: platform members found by search, and people who are
+ * not on I2HUB added by hand, as either one person or a list.
  *
  * The value is a JSON list (see backend team-members.ts):
  *   { userId, name, username }                      a platform member
@@ -17,61 +22,16 @@ import { initialsOf } from "@/shared/utils/text";
  * The server checks every account id and keeps emails out of the feed.
  */
 
-export interface TeamEntry {
-  userId?: string;
-  name: string;
-  username?: string;
-  organisation?: string;
-  role?: string;
-  email?: string;
-}
+export type TeamEntry = PersonEntry;
 
 const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}$/i;
 const MAX_MEMBERS = 20;
 
 /** The saved value as a list: the JSON list, or an older "Name (Role), Name" line. */
-export function parseTeamEntries(value: string): TeamEntry[] {
-  const raw = value.trim();
-  if (!raw) return [];
-  if (raw.startsWith("[")) {
-    try {
-      const list: unknown = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      return list.flatMap((item): TeamEntry[] => {
-        if (!item || typeof item !== "object") return [];
-        const e = item as Record<string, unknown>;
-        const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-        const name = str(e.name);
-        if (!name) return [];
-        return [{ userId: str(e.userId), name, username: str(e.username), organisation: str(e.organisation), role: str(e.role), email: str(e.email) }];
-      });
-    } catch {
-      return [];
-    }
-  }
-  return raw
-    .split(/,(?![^()]*\))/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const match = part.match(/^(.*?)\s*\(\s*([^)]+)\s*\)\s*$/);
-      return match ? { name: match[1].trim() || part, role: match[2].trim() } : { name: part };
-    });
-}
+export const parseTeamEntries = parsePersonEntries;
 
 /** The list as the value saves it ("" for an empty team). */
-export function serializeTeamEntries(entries: readonly TeamEntry[]): string {
-  if (entries.length === 0) return "";
-  return JSON.stringify(
-    entries.map((e) =>
-      e.userId
-        ? { userId: e.userId, name: e.name, username: e.username }
-        : Object.fromEntries(
-            Object.entries({ name: e.name, organisation: e.organisation, role: e.role, email: e.email }).filter(([, v]) => v),
-          ),
-    ),
-  );
-}
+export const serializeTeamEntries = serializePersonEntries;
 
 const sameEntry = (a: TeamEntry, b: TeamEntry): boolean =>
   a.userId || b.userId
@@ -93,12 +53,14 @@ export default function TeamMembersField({
   id,
   value,
   error,
+  single = false,
   onChange,
 }: {
   field: FieldDef;
   id: string;
   value: string;
   error?: string;
+  single?: boolean;
   onChange: (value: string) => void;
 }) {
   const entries = useMemo(() => parseTeamEntries(value), [value]);
@@ -112,7 +74,7 @@ export default function TeamMembersField({
   const requestRef = useRef(0);
 
   const q = query.trim();
-  const full = entries.length >= MAX_MEMBERS;
+  const full = !single && entries.length >= MAX_MEMBERS;
 
   useEffect(() => {
     if (q.length < 2) {
@@ -146,6 +108,11 @@ export default function TeamMembersField({
     if (entries.some((existing) => sameEntry(existing, entry))) {
       setNote(`${entry.name} is already added.`);
       return false;
+    }
+    if (single) {
+      save([entry]);
+      setNote(null);
+      return true;
     }
     if (full) {
       setNote(`Up to ${MAX_MEMBERS} members.`);

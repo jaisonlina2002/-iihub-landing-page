@@ -31,6 +31,8 @@ export interface FieldDef {
   key: string;
   label: string;
   kind: FieldKind;
+  /** Structured people stored as a JSON list in the field's detail key. */
+  personMode?: 'single' | 'list';
   placeholder?: string;
   /** Small helper line under the field. */
   hint?: string;
@@ -281,11 +283,12 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'institution', label: 'College / institution', kind: 'text', required: true, placeholder: 'e.g., IIT Patna, Dept. of Electrical Engineering' },
       { key: 'domain', label: 'Domain / subject area', kind: 'text', required: true, placeholder: 'e.g., Agriculture and drone systems' },
-      { key: 'mentor', label: 'Faculty mentor', kind: 'text', required: false, placeholder: 'Name and affiliation, e.g., Dr. K. Venkataraman (IISc)' },
+      { key: 'mentor', label: 'Faculty mentor', kind: 'text', personMode: 'single', required: false, placeholder: 'Search or add a person' },
       {
         key: 'teamMembers',
         label: 'Team members',
         kind: 'text',
+        personMode: 'list',
         wide: true,
         placeholder: 'e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
         hint: 'Leave blank for a solo project.',
@@ -311,11 +314,12 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'institution', label: 'University / institution', kind: 'text', required: true, placeholder: 'e.g., IISc Bengaluru' },
       { key: 'specialisation', label: 'Specialisation', kind: 'text', required: true, placeholder: 'e.g., VLSI, power electronics' },
-      { key: 'guide', label: 'Thesis guide', kind: 'text', required: true, placeholder: 'Name of your primary guide' },
+      { key: 'guide', label: 'Thesis guide', kind: 'text', personMode: 'single', required: true, placeholder: 'Search or add a person' },
       {
         key: 'teamMembers',
         label: 'Team members',
         kind: 'text',
+        personMode: 'list',
         wide: true,
         placeholder: 'e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
         hint: 'Leave blank for a solo project.',
@@ -341,7 +345,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'university', label: 'University', kind: 'text', required: true, placeholder: 'Accredited institution' },
       { key: 'degree', label: 'Degree', kind: 'select', required: true, options: ['Master’s', 'Doctoral (PhD)'] },
-      { key: 'supervisor', label: 'Supervisor', kind: 'text', required: true, placeholder: 'Name of your supervisor' },
+      { key: 'supervisor', label: 'Supervisor', kind: 'text', personMode: 'single', required: true, placeholder: 'Search or add a person' },
       { key: 'defenceDate', label: 'Defence date (viva voce)', kind: 'date', required: true },
       { key: 'field', label: 'Field of study', kind: 'text', placeholder: 'e.g., Materials science' },
       { key: 'archive', label: 'DOI / archive link', kind: 'url', required: true, wide: true, placeholder: 'Shodhganga or DOI link' },
@@ -367,7 +371,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'venue', label: 'Publication venue', kind: 'text', required: true, placeholder: 'Journal or conference name' },
       ...PROJECT_STATUS_FIELDS('research_paper'),
       ...PROJECT_IP_FIELDS,
-      { key: 'coauthors', label: 'Co-authors', kind: 'text', required: true, wide: true, placeholder: 'Names, comma separated' },
+      { key: 'coauthors', label: 'Co-authors', kind: 'text', personMode: 'list', required: true, wide: true, placeholder: 'Search or add people' },
       { key: 'area', label: 'Research area', kind: 'text', placeholder: 'e.g., Precision agriculture' },
       { key: 'doi', label: 'DOI / paper link', kind: 'url', placeholder: 'https://doi.org/...' },
     ],
@@ -777,6 +781,12 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
   const errors: DetailErrors = {};
   for (const field of schemaFor(typeId).fields) {
     const raw = (values[field.key] ?? '').trim();
+    if (field.personMode) {
+      if (field.required && parsePersonEntries(raw).length === 0) {
+        errors[field.key] = `${field.label} is required to publish.`;
+      }
+      continue;
+    }
     if (!raw) {
       if (field.required) errors[field.key] = `${field.label} is required to publish.`;
       continue;
@@ -849,6 +859,7 @@ export function formatDateTime(raw: string): string {
 export function displayValue(field: FieldDef, raw: string): string {
   const value = raw.trim();
   if (!value) return '';
+  if (field.personMode) return personNames(value);
   if (field.kind === 'date') return formatDate(value);
   if (field.kind === 'datetime') return formatDateTime(value);
   if (field.kind === 'map') return /^https?:\/\//i.test(value) ? 'Open in Maps' : '';
@@ -910,21 +921,82 @@ export interface CardView {
 /** Detail keys that may carry a post's collaborators, in the order they are read. */
 export const TEAM_MEMBER_KEYS = ['teamMembers', 'coauthors', 'founders', 'collaborators', 'members'] as const;
 
-/**
- * Detail keys that hold ONE person rather than a comma-separated list: the
- * Faculty mentor and the Thesis guide. They take the same platform-directory
- * typeahead as the team keys, just for a single name.
- */
-export const SINGLE_PERSON_KEYS = ['mentor', 'guide'] as const;
+/** Detail keys that hold exactly one person. */
+export const SINGLE_PERSON_KEYS = ['mentor', 'guide', 'supervisor'] as const;
+export const PERSON_FIELD_KEYS = [...TEAM_MEMBER_KEYS, ...SINGLE_PERSON_KEYS] as const;
 
-/** One collaborator: their name and the role/tag their card shows. */
-export interface TeamMember {
+/** A person stored in a post's JSON-list field. */
+export interface PersonEntry {
+  userId?: string;
   name: string;
-  role: string;
-  /** A platform member's handle: their name links to /profile/<username>. */
   username?: string;
-  /** Someone not on I2HUB may carry their institution or organisation. */
   organisation?: string;
+  role?: string;
+  email?: string;
+}
+
+/** A collaborator as shown in the post-author drawer. */
+export interface TeamMember extends PersonEntry {
+  role: string;
+}
+
+function stringProperty(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** JSON person entries or a legacy plain-text list ("A (Role), B"). */
+export function parsePersonEntries(raw: unknown): PersonEntry[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const value = raw.trim();
+  if (value.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.flatMap((item): PersonEntry[] => {
+        if (!item || typeof item !== 'object') return [];
+        const record = item as Record<string, unknown>;
+        const name = stringProperty(record, 'name');
+        if (!name) return [];
+        return [{
+          userId: stringProperty(record, 'userId'),
+          name,
+          username: stringProperty(record, 'username'),
+          organisation: stringProperty(record, 'organisation'),
+          role: stringProperty(record, 'role'),
+          email: stringProperty(record, 'email'),
+        }];
+      });
+    } catch {
+      return [];
+    }
+  }
+  return value
+    .split(/,(?![^()]*\))/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const match = part.match(/^(.*?)\s*[（(]\s*([^)）]+)\s*[)）]\s*$/);
+      return { name: (match?.[1] ?? part).trim() || part, role: match?.[2]?.trim() };
+    });
+}
+
+/** Serialize people, keeping platform and outside-person records distinct. */
+export function serializePersonEntries(entries: readonly PersonEntry[]): string {
+  if (entries.length === 0) return '';
+  return JSON.stringify(entries.map((entry) => entry.userId
+    ? { userId: entry.userId, name: entry.name, username: entry.username }
+    : Object.fromEntries(Object.entries({
+        name: entry.name,
+        organisation: entry.organisation,
+        role: entry.role,
+        email: entry.email,
+      }).filter(([, value]) => value))));
+}
+
+/** Names for card labels and badges; never expose raw JSON. */
+export function personNames(raw: unknown): string {
+  return parsePersonEntries(raw).map((entry) => entry.name).join(', ');
 }
 
 /**
@@ -933,35 +1005,12 @@ export interface TeamMember {
  * to the role; a name saved without a role is shown as a team member.
  */
 export function splitTeamMembers(raw: string): TeamMember[] {
-  // The current format is a JSON list (the server's public copy: no emails).
-  if (raw.trim().startsWith('[')) {
-    try {
-      const list: unknown = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      return list.flatMap((item): TeamMember[] => {
-        if (!item || typeof item !== 'object') return [];
-        const entry = item as Record<string, unknown>;
-        const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-        if (!name) return [];
-        const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
-        return [{ name, role: str(entry.role) ?? 'Team member', username: str(entry.username), organisation: str(entry.organisation) }];
-      });
-    } catch {
-      return [];
-    }
-  }
-  return raw
-    .split(/,(?![^()]*\))/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const match = entry.match(/^(.*?)\s*[（(]\s*([^)）]+)\s*[)）]\s*$/);
-      return {
-        name: (match?.[1] ?? entry).trim() || entry,
-        role: match?.[2]?.trim() || 'Team member',
-      };
-    })
-    .filter((member) => member.name !== '');
+  return parsePersonEntries(raw).map((entry) => ({
+    name: entry.name,
+    role: entry.role ?? 'Team member',
+    username: entry.username,
+    organisation: entry.organisation,
+  }));
 }
 
 /**
@@ -1043,7 +1092,7 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
   // in the fact list instead of disappearing from the post.
   if (ctaKey) shown.add(ctaKey);
   if (schema.bodyField) shown.add(schema.bodyField);
-  for (const key of TEAM_MEMBER_KEYS) shown.add(key);
+  for (const key of PERSON_FIELD_KEYS) shown.add(key);
   const subDef = schema.card.sub ? byKey.get(schema.card.sub) : undefined;
   const subRaw = schema.card.sub ? text(schema.card.sub) : '';
   const lead = schema.card.lead ? fact(schema.card.lead) : null;

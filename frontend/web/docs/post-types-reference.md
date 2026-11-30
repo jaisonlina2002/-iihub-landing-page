@@ -3,6 +3,8 @@
 Generated from `frontend/web/src/features/post/post-schema.ts` — the single source of truth the create form renders.
 For every type: each input field, its kind (text / textarea / number / date / url / select / choice),
 whether it is required, and the canonical enum options for every dropdown.
+Person fields use the shared account search and outside-person form. They are saved as JSON lists
+in the same detail key (one entry for a single-person field); older plain-text values remain readable.
 
 Shared across all types (drawn by the create form itself): **Title** (text, required), **Description**
 (textarea, the post body), **Tags** (comma separated), and the optional **Code & Document Hub** links
@@ -18,8 +20,8 @@ Domain: `academic_research` · Title label: “Project Title”
 | --- | --- | --- | --- | --- |
 | College / institution | `institution` | text | yes | — |
 | Domain / subject area | `domain` | text | yes | — |
-| Faculty mentor | `mentor` | text | yes | — |
-| Team members | `teamMembers` | text | no | — |
+| Faculty mentor | `mentor` | person (single) | no | — |
+| Team members | `teamMembers` | person (list) | no | — |
 | Project status | `projectStatus` | select | yes | Concept · Prototype · Lab validated · Field tested |
 | IP protection status | `ip` | choice | yes | Open source · Ready for patent · Patented |
 
@@ -33,8 +35,8 @@ Domain: `academic_research` · Title label: “Project Title”
 | --- | --- | --- | --- | --- |
 | University / institution | `institution` | text | yes | — |
 | Specialisation | `specialisation` | text | yes | — |
-| Thesis guide | `guide` | text | yes | — |
-| Team members | `teamMembers` | text | no | — |
+| Thesis guide | `guide` | person (single) | yes | — |
+| Team members | `teamMembers` | person (list) | no | — |
 | Stage | `projectStatus` | select | yes | Literature review · Simulation · Prototype · Results ready |
 | IP protection status | `ip` | choice | yes | Open source · Ready for patent · Patented |
 | Benchmarks / results link | `results` | url | no | — |
@@ -49,7 +51,7 @@ Domain: `academic_research` · Title label: “Thesis Title”
 | --- | --- | --- | --- | --- |
 | University | `university` | text | yes | — |
 | Degree | `degree` | select | yes | Master’s · Doctoral (PhD) |
-| Supervisor | `supervisor` | text | yes | — |
+| Supervisor | `supervisor` | person (single) | yes | — |
 | Defence date (viva voce) | `defenceDate` | date | yes | — |
 | Field of study | `field` | text | no | — |
 | DOI / archive link | `archive` | url | yes | — |
@@ -65,7 +67,7 @@ Domain: `academic_research` · Title label: “Paper Title”
 | Publication venue | `venue` | text | yes | — |
 | Publication status | `publication` | select | yes | Preprint · Under review · Accepted · Published |
 | IP protection status | `ip` | choice | no | Open source · Ready for patent · Patented |
-| Co-authors | `coauthors` | text | yes | — |
+| Co-authors | `coauthors` | person (list) | yes | — |
 | Research area | `area` | text | no | — |
 | DOI / paper link | `doi` | url | no | — |
 

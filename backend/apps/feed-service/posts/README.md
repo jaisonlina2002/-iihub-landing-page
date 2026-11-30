@@ -18,7 +18,7 @@ Everything around published posts: the feed, likes, reshares, comments and repli
 | `posts.service.ts` | Logic for posts. `PostsService`: `catalog()`, `creditCheck()`, `creditHistory()` |
 | `profile-stats.controller.ts` | HTTP endpoints under `/api/me`. |
 | `signup-credits.ts` | Exports `SIGNUP_CREDITS_MAX`, `signupCredits`, `grantSignupCredits` |
-| `team-members.ts` | A project's Team members: platform members by account id, anyone else by their own details; the public copy has no emails or ids. |
+| `team-members.ts` | Shared person-field sanitizing for teams, mentors, guides, supervisors and co-authors; platform accounts are verified and public copies omit emails and account ids. |
 
 Tests: 14 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
