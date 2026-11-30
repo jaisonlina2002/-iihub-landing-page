@@ -8,8 +8,14 @@ The public landing page (not a backend service).
 |---|---|
 | `AudienceTabs.tsx` | Component: audience tabs. |
 | `EcosystemMap.tsx` | Component: ecosystem map. |
+| `Growth.tsx` | Component: animated 70–20–10 learning mix. |
+| `InnovationCycle.tsx` | Component: Three.js 3D Innovation Cycle and 3 C's cards. |
 | `LandingNav.tsx` | Component: landing nav. |
 | `LandingPage.tsx` | Component: landing page. |
+| `LandingThemeToggle.tsx` | Component: landing-only light/dark toggle in the nav. |
+| `OpportunitiesCatalog.tsx` | Component: animated Catalog of Opportunities carousel. |
+| `landingTheme.ts` | Landing-only theme storage key, DOM helpers and pre-hydration bootstrap. |
+| `landing-theme.css` | Landing-only dark palette, scoped to `.landing-theme`. |
 | `content.ts` | Exports `NAV_LINKS`, `FACTS`, `AUDIENCES`, `PERSONAS`, `ONE_UPLOAD`... |
 | `icons.tsx` | SVG icons used on the landing page. |
 

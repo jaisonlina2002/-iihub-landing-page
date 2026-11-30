@@ -37,11 +37,13 @@ describe('Home (landing) page', () => {
     expect(source).toContain('<SignedInRedirect />');
   });
 
-  it('lists all 16 post types', () => {
+  it('shows the Catalog of Opportunities carousel', () => {
     render(<Home />);
 
-    // The ticker repeats its list once, hidden from assistive tech, so it can loop.
     const section = document.getElementById('posts') as HTMLElement;
-    expect(section.querySelectorAll('ul:not([aria-hidden="true"]) li')).toHaveLength(16);
+    expect(section.querySelectorAll('[data-position]')).toHaveLength(15);
+    expect(
+      screen.getByRole('heading', { name: /what you can post/i })
+    ).toBeTruthy();
   });
 });

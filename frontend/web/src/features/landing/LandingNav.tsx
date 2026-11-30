@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { hasSignedInHint } from '@/shared/session/signedInHint';
 
 import { NAV_LINKS } from './content';
+import LandingThemeToggle from './LandingThemeToggle';
 
 const FOCUS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
@@ -73,15 +74,15 @@ export default function LandingNav() {
             : 'border-white/70 bg-white/70 shadow-[0_6px_20px_-12px_rgba(15,23,42,0.18)]'
         }`}
       >
-        <div className="flex h-[3.75rem] items-center justify-between gap-2 pl-3 pr-2 sm:pl-5 sm:pr-2.5">
+        <div className="flex min-h-[3.75rem] items-center justify-between gap-2 py-1.5 pl-3 pr-2 sm:pl-5 sm:pr-2.5">
           <Link href={homeHref} className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
             <Image
-              src="/iihub-wordmark-dark.png"
+              src="/iihub-logo-new.png"
               alt="I2HUB - Indian Innovators Hub"
-              width={145}
-              height={40}
+              width={1673}
+              height={940}
               priority
-              className="h-7 w-auto sm:h-10"
+              className="-my-1.5 h-[3.75rem] w-auto object-contain"
             />
           </Link>
 
@@ -119,12 +120,15 @@ export default function LandingNav() {
                 <path d="M15 12H3" />
               </svg>
             </Link>
-            <Link
-              href="/signup"
-              className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-colors duration-200 hover:bg-indigo-700 sm:px-4 ${FOCUS}`}
-            >
-              Sign up free
-            </Link>
+            <div className="flex flex-col items-center gap-1">
+              <Link
+                href="/signup"
+                className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-colors duration-200 hover:bg-indigo-700 sm:px-4 ${FOCUS}`}
+              >
+                Sign up free
+              </Link>
+              <LandingThemeToggle />
+            </div>
 
             <button
               type="button"

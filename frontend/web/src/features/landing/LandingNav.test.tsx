@@ -1,8 +1,25 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import LandingNav from './LandingNav';
+import { LANDING_THEME_ROOT_ID, LANDING_THEME_STORAGE_KEY } from './landingTheme';
+
+function renderWithThemeRoot() {
+  const root = document.createElement('div');
+  root.id = LANDING_THEME_ROOT_ID;
+  document.body.appendChild(root);
+  render(<LandingNav />, { container: root });
+  return root;
+}
 
 describe('Landing navigation bar', () => {
+  beforeEach(() => {
+    window.localStorage.removeItem(LANDING_THEME_STORAGE_KEY);
+  });
+
+  afterEach(() => {
+    document.getElementById(LANDING_THEME_ROOT_ID)?.remove();
+  });
+
   it('keeps the logo on the landing page for visitors', () => {
     window.localStorage.removeItem('i2hub_signed_in');
     render(<LandingNav />);
@@ -53,5 +70,31 @@ describe('Landing navigation bar', () => {
     const menu = screen.getByRole('navigation', { name: 'Mobile' });
     fireEvent.click(menu.querySelector('a[href="#who"]') as HTMLElement);
     expect(screen.queryByRole('navigation', { name: 'Mobile' })).not.toBeInTheDocument();
+  });
+
+  it('switches the landing theme and stores the choice', () => {
+    const root = renderWithThemeRoot();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch landing page to dark mode' }));
+    expect(root).toHaveAttribute('data-landing-theme', 'dark');
+    expect(window.localStorage.getItem(LANDING_THEME_STORAGE_KEY)).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Switch landing page to light mode' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch landing page to light mode' }));
+    expect(root).toHaveAttribute('data-landing-theme', 'light');
+    expect(window.localStorage.getItem(LANDING_THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('picks up a saved dark theme on mount', async () => {
+    const root = document.createElement('div');
+    root.id = LANDING_THEME_ROOT_ID;
+    root.setAttribute('data-landing-theme', 'dark');
+    window.localStorage.setItem(LANDING_THEME_STORAGE_KEY, 'dark');
+    document.body.appendChild(root);
+
+    await act(async () => {
+      render(<LandingNav />, { container: root });
+    });
+    expect(screen.getByRole('button', { name: 'Switch landing page to light mode' })).toBeInTheDocument();
   });
 });
