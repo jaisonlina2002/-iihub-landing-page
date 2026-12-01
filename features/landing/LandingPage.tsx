@@ -8,9 +8,9 @@ import InnovationCycle from './InnovationCycle';
 import LandingNav from './LandingNav';
 import OpportunitiesCatalog from './OpportunitiesCatalog';
 import PreviewButton from './PreviewButton';
+import UploadJourney from './UploadJourney';
 import { LANDING_THEME_BOOTSTRAP, LANDING_THEME_ROOT_ID } from './landingTheme';
 import './landing-theme.css';
-import { FOR_ORGANISATIONS, ONE_UPLOAD } from './content';
 
 /* ------------------------------------------------------------------ */
 /* Design                                                              */
@@ -236,36 +236,7 @@ function Ecosystem() {
 /* ------------------------------------------------------------------ */
 
 function Why() {
-  return (
-    <section id="why" className="scroll-mt-24 bg-white py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <div className="lp-reveal mx-auto max-w-3xl text-center">
-          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
-            It starts with one upload. Then everything else connects to it.
-          </h2>
-          <p className="mt-5 text-base leading-7 text-slate-600">
-            Your ideas, verified, connected and rewarded.
-          </p>
-        </div>
-
-        <ol className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
-          <span
-            aria-hidden="true"
-            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-primary/30 md:block"
-          />
-          {ONE_UPLOAD.map((step, i) => (
-            <li key={step.title} className="lp-reveal relative text-center">
-              <span className="relative mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white shadow-lg shadow-indigo-600/30 ring-8 ring-white">
-                {i + 1}
-              </span>
-              <h3 className="font-heading mt-5 text-xl font-semibold text-slate-900">{step.title}</h3>
-              <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-slate-600">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
+  return <UploadJourney />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -284,90 +255,6 @@ function Who() {
         <div className="mt-10">
           <AudienceTabs />
         </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Organisations and institutions                                      */
-/* ------------------------------------------------------------------ */
-
-/** A labelled example of the page an organisation gets. No real data. */
-function OrgPagePreview() {
-  return (
-    <figure className="lp-reveal w-full">
-      <div
-        role="img"
-        aria-label="Example of an organisation page on IIHub"
-        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10"
-      >
-        <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-4 py-3" aria-hidden="true">
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="ml-3 rounded bg-white px-3 py-1 text-xs text-slate-500">iihub / company / acme-labs</span>
-        </div>
-        <div aria-hidden="true">
-          <div className="h-24 bg-gradient-to-r from-indigo-700 via-indigo-600 to-sky-500" />
-          <div className="px-6 pb-0">
-            <span className="font-heading -mt-8 flex h-16 w-16 items-center justify-center rounded-xl border-4 border-white bg-slate-900 text-xl font-black text-white shadow-md">
-              AL
-            </span>
-            <p className="font-heading mt-3 text-xl font-extrabold text-slate-900">Acme Labs</p>
-            <p className="text-sm text-slate-600">Tools for builders</p>
-            <p className="text-sm text-slate-500">Startup &middot; Software &middot; Bengaluru</p>
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-              Domain verified
-            </p>
-            <div className="mt-4 flex gap-6 border-t border-slate-200 text-sm font-semibold">
-              <span className="border-b-2 border-indigo-600 py-3 text-indigo-700">Home</span>
-              <span className="py-3 text-slate-500">About</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption className="mt-3 text-center text-xs text-slate-500">
-        An example page. Every signed-in user can open yours.
-      </figcaption>
-    </figure>
-  );
-}
-
-function Organisations() {
-  return (
-    <section id="organisations" className="scroll-mt-24 bg-slate-50 py-20 sm:py-28">
-      <div className={`${CONTAINER} grid items-center gap-14 lg:grid-cols-2 lg:gap-20`}>
-        <div className="lp-reveal">
-          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
-            Your own page, verified by your own domain.
-          </h2>
-          <p className="mt-5 text-base leading-7 text-slate-600">
-            Companies and colleges register with a work email. Proving the
-            domain earns a verified page that everyone on IIHub can open.
-          </p>
-
-          <dl className="mt-8 space-y-5">
-            {FOR_ORGANISATIONS.map((card) => (
-              <div key={card.title}>
-                <dt className="text-sm font-bold text-slate-900">{card.title}</dt>
-                <dd className="mt-1 text-sm leading-6 text-slate-600">{card.who}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <PreviewButton className={BTN_PRIMARY}>
-              Register your organisation
-              <span aria-hidden="true">&rarr;</span>
-            </PreviewButton>
-            <PreviewButton className={BTN_OUTLINE}>
-              Organisation sign in
-            </PreviewButton>
-          </div>
-        </div>
-
-        <OrgPagePreview />
       </div>
     </section>
   );
@@ -503,7 +390,6 @@ export default function LandingPage() {
         <Who />
         <Growth />
         <InnovationCycle />
-        <Organisations />
         <FinalCta />
       </main>
       <Footer />

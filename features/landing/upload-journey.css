@@ -1,0 +1,539 @@
+/*
+ * "From idea to opportunity" — recreation of the Figma frame
+ * "IIHub — From idea to opportunity · 18s" (1920 x 1080).
+ *
+ * Desktop/tablet (>= 768px): the foreground cluster is laid out in native Figma
+ * pixels and scaled by --uj-k (set from the stage width in UploadJourney.tsx,
+ * never below 0.5 so text stays legible on tablets). The space/Earth backdrop
+ * is an SVG that scales with the stage on its own.
+ *
+ * Mobile (< 768px): the same elements reflow into a column — titles, glass
+ * document with shields, proof labels, then a 2 x 2 opportunity grid.
+ */
+
+.uj-section {
+  position: relative;
+  overflow: hidden;
+  background: #040917;
+  color: #e8f4ff;
+}
+
+.uj-stage {
+  --uj-k: 0.6667;
+  position: relative;
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  isolation: isolate;
+  background: #040917;
+}
+@media (min-width: 1921px) {
+  .uj-stage {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  }
+}
+
+/* Backdrop: space + Earth ---------------------------------------------------------- */
+.uj-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Foreground cluster in Figma pixels -------------------------------------------- */
+.uj-cluster {
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - 960px);
+  top: calc(47.5926% - 514px); /* Figma y 514 (panel centre) at 514/1080 of the stage */
+  width: 1920px;
+  height: 1080px;
+  transform: scale(var(--uj-k));
+  transform-origin: 960px 514px;
+  font-family: var(--font-primary), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+.uj-tn {
+  position: absolute;
+  left: 610px;
+  top: 74px;
+  width: 644.5px;
+  height: 870px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.uj-trails {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: visible;
+  pointer-events: none;
+}
+.uj-trail {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+/* Stage titles ------------------------------------------------------------------- */
+.uj-titles {
+  position: absolute;
+  left: 310px;
+  top: 196px;
+  width: 1300px;
+  display: grid;
+  text-align: center;
+}
+.uj-title {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.uj-title-marker {
+  display: block;
+  margin: 0;
+  color: #55cfff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: pre;
+}
+.uj-title-headline {
+  display: block;
+  margin: 14px 0 0;
+  color: #e8f4ff;
+  font-size: 44px;
+  font-weight: 500;
+  line-height: 53px;
+  letter-spacing: -0.03em;
+}
+
+.uj-title-description {
+  display: block;
+  margin: 24px 0 0;
+  color: #a7c2d9;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  max-width: 60ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Glass document ---------------------------------------------------------------- */
+.uj-panel-anchor {
+  position: absolute;
+  left: 700px;
+  top: 365px;
+  width: 520px;
+}
+.uj-shields {
+  position: absolute;
+  /* Shield artwork spans x -40..560, y -49..385 around the 520 x 298 panel. */
+  left: -7.6923%;
+  top: -16.443%;
+  width: 115.3846%;
+  height: 145.6376%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 12px rgba(31, 191, 238, 0.45));
+}
+.uj-shields path {
+  fill: none;
+  stroke: #4fe9d1;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.uj-panel {
+  position: relative;
+  height: 298px;
+  padding: 27px 32px 0;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid rgba(142, 218, 255, 0.34);
+  background: rgba(37, 66, 100, 0.25);
+  box-shadow: 0 24px 60px rgba(0, 8, 31, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  /* Light frost only, so the Tamil Nadu dots stay readable through the glass. */
+  -webkit-backdrop-filter: blur(3px) saturate(125%);
+  backdrop-filter: blur(3px) saturate(125%);
+}
+.uj-glass-highlight {
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(169, 229, 255, 0.5) 20%, rgba(169, 229, 255, 0.5) 80%, transparent);
+}
+.uj-category {
+  margin: 0;
+  color: #9db9d6;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.uj-doc {
+  display: flex;
+  align-items: flex-start;
+  gap: 19px;
+  margin-top: 32px;
+}
+.uj-doc-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: 62px;
+  height: 73px;
+  border-radius: 12px;
+  background: rgba(43, 155, 255, 0.1);
+}
+.uj-doc-tile svg {
+  position: absolute;
+  left: 27.4%;
+  top: 16.4%;
+  width: 53.2%;
+  height: 63%;
+  overflow: visible;
+}
+.uj-doc-glyph {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50.7%;
+  color: #8fdeff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  padding-left: 7px;
+}
+.uj-doc-text {
+  min-width: 0;
+  padding-top: 8px;
+}
+.uj-doc-name {
+  margin: 0;
+  color: #f1f8ff;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 29px;
+  overflow-wrap: anywhere;
+}
+.uj-doc-size {
+  margin: 9px 0 0 1px;
+  color: #a0b7ce;
+  font-size: 15px;
+  line-height: 18px;
+}
+.uj-divider {
+  height: 1px;
+  margin-top: 22px;
+  background: rgba(143, 201, 240, 0.14);
+}
+.uj-status {
+  display: grid;
+  margin-top: 23px;
+}
+.uj-status > * {
+  grid-area: 1 / 1;
+}
+.uj-upload-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.uj-upload-label {
+  color: #b7cce2;
+  font-size: 15px;
+  line-height: 18px;
+}
+.uj-counter {
+  color: #68ddff;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 23px;
+  font-variant-numeric: tabular-nums;
+}
+.uj-progress-rail {
+  position: relative;
+  height: 4px;
+  margin-top: 22px;
+  border-radius: 2px;
+  background: rgba(132, 185, 229, 0.15);
+}
+.uj-progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #4edbff;
+  box-shadow: 0 0 12px rgba(41, 191, 255, 0.65);
+  transform: scaleX(0.0022);
+  transform-origin: left center;
+}
+.uj-verified {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  column-gap: 17px;
+  align-items: start;
+  opacity: 0;
+}
+.uj-verified svg {
+  width: 24px;
+  height: 18px;
+  margin: 4px 0 0 2px;
+  overflow: visible;
+}
+.uj-verified-title {
+  margin: 1px 0 0;
+  color: #65e8c2;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 22px;
+  text-transform: uppercase;
+}
+.uj-verified-detail {
+  grid-column: 2;
+  margin: 11px 0 0;
+  color: #a7c2d9;
+  font-size: 14px;
+  line-height: 17px;
+}
+.uj-scan {
+  position: absolute;
+  left: 3.4615%;
+  right: 3.4615%;
+  top: 22.48%;
+  height: 2px;
+  border-radius: 1px;
+  background: #75f8ff;
+  box-shadow: 0 0 22px rgba(72, 223, 255, 0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Proof labels --------------------------------------------------------------------- */
+.uj-proofs {
+  position: absolute;
+  left: 547px;
+  top: 782px;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uj-proof {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 290px;
+  color: #95cecb;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+}
+.uj-proof svg {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 9px;
+  margin-top: 3px;
+  overflow: visible;
+}
+
+/* Opportunities -------------------------------------------------------------------- */
+.uj-opps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uj-opp {
+  position: absolute;
+  width: 300px;
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 17px;
+  opacity: 0;
+}
+.uj-opp--internships { left: 250px; top: 388px; }
+.uj-opp--funding { left: 1370px; top: 388px; }
+.uj-opp--industry { left: 280px; top: 644px; }
+.uj-opp--lab { left: 1340px; top: 644px; }
+.uj-opp svg {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+  filter: drop-shadow(0 0 7px var(--uj-glow));
+}
+.uj-opp-label {
+  color: #dcf0ff;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 25px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.uj-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Mobile -------------------------------------------------------------------------- */
+@media (max-width: 767.98px) {
+  .uj-stage {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+  .uj-cluster {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 64px 20px 200px;
+  }
+  .uj-tn {
+    left: 50%;
+    top: 36px;
+    width: min(94%, 440px);
+    height: auto;
+    aspect-ratio: 644.5 / 870;
+    transform: translateX(-50%);
+  }
+  .uj-trails {
+    display: none;
+  }
+  .uj-titles {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-width: 30rem;
+  }
+  .uj-title-marker {
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .uj-title-headline {
+    margin-top: 10px;
+    font-size: clamp(24px, 7vw, 30px);
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .uj-title-description {
+    margin: 12px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+    max-width: 100%;
+  }
+
+  .uj-panel-anchor {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(calc((100vw - 40px) / 1.16), 400px);
+    /* Room for the shield tips above and below the panel. */
+    margin: 64px 0 52px;
+  }
+  .uj-panel {
+    height: auto;
+    padding: 18px 20px 20px;
+    border-radius: 20px;
+  }
+  .uj-glass-highlight { left: 20px; right: 20px; }
+  .uj-category { font-size: 10px; line-height: 12px; }
+  .uj-doc { gap: 14px; margin-top: 18px; align-items: center; }
+  .uj-doc-tile { width: 46px; height: 54px; border-radius: 10px; }
+  .uj-doc-glyph { font-size: 8px; line-height: 10px; padding-left: 5px; }
+  .uj-doc-text { padding-top: 0; }
+  .uj-doc-name { font-size: 16px; line-height: 21px; }
+  .uj-doc-size { margin-top: 4px; font-size: 13px; line-height: 16px; }
+  .uj-divider { margin-top: 16px; }
+  .uj-status { margin-top: 16px; }
+  .uj-upload-label { font-size: 13px; line-height: 16px; }
+  .uj-counter { font-size: 15px; line-height: 18px; }
+  .uj-progress-rail { margin-top: 14px; }
+  .uj-verified { grid-template-columns: 20px 1fr; column-gap: 12px; }
+  .uj-verified svg { width: 20px; height: 15px; margin: 2px 0 0 0; }
+  .uj-verified-title { margin-top: 0; font-size: 15px; line-height: 19px; }
+  .uj-verified-detail { margin-top: 6px; font-size: 13px; line-height: 17px; }
+
+  .uj-proofs {
+    position: relative;
+    left: auto;
+    top: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 18px;
+    max-width: 22rem;
+  }
+  .uj-proof {
+    width: auto;
+    gap: 7px;
+    font-size: 11px;
+    line-height: 14px;
+    letter-spacing: 0.06em;
+  }
+  .uj-proof svg { margin-top: 2px; }
+
+  .uj-opps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 12px;
+    width: 100%;
+    max-width: 26rem;
+    margin-top: 40px;
+  }
+  .uj-opp,
+  .uj-opp--internships,
+  .uj-opp--funding,
+  .uj-opp--industry,
+  .uj-opp--lab {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+    height: auto;
+    gap: 10px;
+    text-align: center;
+  }
+  .uj-opp svg { width: 40px; height: 40px; }
+  .uj-opp-label {
+    font-size: 15px;
+    line-height: 19px;
+    white-space: normal;
+  }
+}
