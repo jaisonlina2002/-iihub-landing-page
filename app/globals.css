@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --ink: 11 28 48;
+  --muted: 86 94 116;
+  --line: 221 229 250;
+  --line-strong: 195 206 236;
+  --line-soft: 238 241 248;
+  --surface-muted: 246 248 255;
+  --primary: 53 37 205;
+  --primary-hover: 43 30 168;
+  --primary-soft: 239 244 255;
+  --danger: 179 38 30;
+  --danger-soft: 255 241 240;
+  --success: 15 122 8;
+  --success-soft: 235 246 234;
+  --pending: 163 84 5;
+  --pending-soft: 255 244 230;
+  --brand-navy: 20 54 126;
+  --brand-ink: 16 42 99;
+  --brand-orange: 255 122 26;
+  --brand-rust: 185 80 10;
+  --brand-green: 30 107 58;
+  --brand-mist: 244 246 251;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-primary), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-secondary), var(--font-primary), ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
