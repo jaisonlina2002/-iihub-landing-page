@@ -41,7 +41,6 @@ const STAGES = [
   { tone: 'exposure', target: 20, duration: 1500 },
   { tone: 'education', target: 10, duration: 1500 },
 ] as const;
-const PAUSE_MS = 2000;
 
 function easeOut(progress: number) {
   return 1 - Math.pow(1 - progress, 3);
@@ -49,7 +48,8 @@ function easeOut(progress: number) {
 
 export default function Growth() {
   const sectionRef = useRef<HTMLElement>(null);
-  const [visible, setVisible] = useState(false);
+  const startedRef = useRef(false);
+  const [hasEntered, setHasEntered] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [values, setValues] = useState<Values>(FINAL_VALUES);
 
@@ -67,27 +67,36 @@ export default function Growth() {
 
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section || reducedMotion || !('IntersectionObserver' in window)) return;
+    if (!section || reducedMotion || startedRef.current || hasEntered) return;
+
+    if (!('IntersectionObserver' in window)) {
+      setHasEntered(true);
+      return;
+    }
 
     const observer = new IntersectionObserver(
-      ([entry]) => setVisible(Boolean(entry?.isIntersecting)),
+      ([entry]) => {
+        if (!entry?.isIntersecting || startedRef.current) return;
+        startedRef.current = true;
+        setHasEntered(true);
+        observer.disconnect();
+      },
       { threshold: 0.2 }
     );
 
     observer.observe(section);
     return () => observer.disconnect();
-  }, [reducedMotion]);
+  }, [reducedMotion, hasEntered]);
 
   useEffect(() => {
     if (reducedMotion) setValues(FINAL_VALUES);
   }, [reducedMotion]);
 
   useEffect(() => {
-    if (reducedMotion || !visible) return;
+    if (reducedMotion || !hasEntered) return;
 
     let cancelled = false;
     let frame = 0;
-    let pauseTimer = 0;
 
     const updateValue = (tone: Tone, value: number) => {
       setValues((current) => ({ ...current, [tone]: value }));
@@ -97,11 +106,7 @@ export default function Growth() {
       if (cancelled) return;
 
       if (index >= STAGES.length) {
-        pauseTimer = window.setTimeout(() => {
-          if (cancelled) return;
-          setValues(EMPTY_VALUES);
-          runStage(0);
-        }, PAUSE_MS);
+        setValues(FINAL_VALUES);
         return;
       }
 
@@ -132,9 +137,8 @@ export default function Growth() {
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(frame);
-      window.clearTimeout(pauseTimer);
     };
-  }, [visible, reducedMotion]);
+  }, [hasEntered, reducedMotion]);
 
   const fillWidth = (tone: Tone) => {
     const stage = STAGES.find((item) => item.tone === tone);
@@ -147,24 +151,13 @@ export default function Growth() {
       id="growth"
       className="relative scroll-mt-24 overflow-hidden border-b border-slate-200 bg-white py-20 sm:py-28"
     >
-      <div
-        aria-hidden="true"
-        className="ihub-growth-glow ihub-growth-glow--orange pointer-events-none absolute -top-32 right-1/4 h-80 w-80 rounded-full"
-      />
-      <div
-        aria-hidden="true"
-        className="ihub-growth-glow ihub-growth-glow--indigo pointer-events-none absolute -bottom-32 left-1/4 h-80 w-80 rounded-full"
-      />
-
       <div className={`${CONTAINER} relative z-10`}>
         <div className="mb-12 grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
           <div className="lp-reveal lg:col-span-6">
             <h2 className="font-heading text-3xl font-extrabold leading-[1.12] tracking-tight text-slate-900 text-balance sm:text-4xl lg:text-5xl">
               Competencies are built by doing,{' '}
               <br className="hidden sm:inline" />
-              <span className="bg-gradient-to-r from-sky-400 via-indigo-400 to-[#ff671f] bg-clip-text text-transparent">
-                not just by learning
-              </span>
+              not just by learning
             </h2>
           </div>
           <p className="lp-reveal text-base leading-relaxed text-slate-600 sm:text-lg lg:col-span-6">
@@ -174,7 +167,7 @@ export default function Growth() {
           </p>
         </div>
 
-        <div className="lp-reveal rounded-3xl border border-slate-200 bg-white/70 p-6 shadow-xl shadow-slate-900/5 backdrop-blur-xl sm:p-8">
+        <div className="lp-reveal">
           <div className="text-center">
             <h3 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 text-balance sm:text-2xl">
               The 70-20-10 Rule: The 3Es of Competency Growth
@@ -221,9 +214,12 @@ export default function Growth() {
           </div>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-10 md:grid-cols-3 lg:gap-14">
+        <div className="mt-12 grid grid-cols-1 divide-y divide-slate-200 md:grid-cols-3 md:divide-y-0">
           {GROWTH_3E.map((e) => (
-            <article key={e.name} className="lp-reveal space-y-4">
+            <article
+              key={e.name}
+              className="lp-reveal space-y-4 py-8 first:pt-0 last:pb-0 md:px-8 md:py-0 md:first:pl-0 md:last:pr-0"
+            >
               <p
                 className={`ihub-growth-${e.tone} font-mono text-5xl font-black tracking-tight sm:text-6xl`}
               >

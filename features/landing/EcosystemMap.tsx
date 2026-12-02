@@ -1,4 +1,6 @@
-import type { CSSProperties } from 'react';
+'use client';
+
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { BASE_PATH } from '@/shared/utils/basePath';
 
@@ -33,11 +35,100 @@ const nodes = PILLARS.map((pillar, index) => {
   };
 });
 
+type EcosystemPhase = 'hidden' | 'entering' | 'visible' | 'exiting';
+
+const ENTER_COMPLETE_MS = 1350;
+const EXIT_COMPLETE_MS = 500;
+
 export default function EcosystemMap() {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const inViewRef = useRef(false);
+  const enterTimer = useRef(0);
+  const exitTimer = useRef(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [phase, setPhase] = useState<EcosystemPhase>('hidden');
   const names = PILLARS.map((pillar) => pillar.name).join(', ');
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+    const update = () => setPrefersReducedMotion(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      window.clearTimeout(enterTimer.current);
+      window.clearTimeout(exitTimer.current);
+      setPhase('visible');
+      return;
+    }
+
+    if (inViewRef.current) {
+      setPhase((current) => (current === 'hidden' || current === 'exiting' ? 'entering' : current));
+    } else {
+      setPhase((current) => (current === 'visible' ? 'exiting' : 'hidden'));
+    }
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    if (prefersReducedMotion) {
+      inViewRef.current = true;
+      return;
+    }
+
+    if (!('IntersectionObserver' in window)) {
+      inViewRef.current = true;
+      setPhase('entering');
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const isVisible = Boolean(entry?.isIntersecting);
+        inViewRef.current = isVisible;
+        if (isVisible) {
+          window.clearTimeout(exitTimer.current);
+          setPhase((current) => (current === 'hidden' || current === 'exiting' ? 'entering' : current));
+        } else {
+          window.clearTimeout(enterTimer.current);
+          setPhase((current) => (current === 'entering' || current === 'visible' ? 'exiting' : current));
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(stage);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(enterTimer.current);
+      window.clearTimeout(exitTimer.current);
+    };
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+
+    if (phase === 'entering') {
+      enterTimer.current = window.setTimeout(() => setPhase('visible'), ENTER_COMPLETE_MS);
+      return () => window.clearTimeout(enterTimer.current);
+    }
+
+    if (phase === 'exiting') {
+      exitTimer.current = window.setTimeout(() => setPhase('hidden'), EXIT_COMPLETE_MS);
+      return () => window.clearTimeout(exitTimer.current);
+    }
+  }, [phase, prefersReducedMotion]);
 
   return (
     <div
+      ref={stageRef}
+      data-phase={phase}
+      data-reduced-motion={prefersReducedMotion ? 'true' : 'false'}
       className="ihub-ecosystem-orbit-stage"
       role="img"
       aria-label={`IIHub at the centre, connected to seven ecosystem pillars: ${names}.`}

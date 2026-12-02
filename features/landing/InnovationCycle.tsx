@@ -170,6 +170,7 @@ export default function InnovationCycle() {
       let starWidth = 0;
       let starHeight = 0;
       let starPixelRatio = 1;
+      let starsDrawnAt: number | undefined;
       let isDragging = false;
       let activePointerId: number | null = null;
       let previousPointer = { x: 0, y: 0 };
@@ -205,6 +206,7 @@ export default function InnovationCycle() {
         cMaterial.opacity = isDark ? 0.95 : 1;
         cMaterial.needsUpdate = true;
         renderer.render(scene, camera);
+        if (prefersReducedMotion && starsDrawnAt !== undefined) drawStars(starsDrawnAt, false);
       }
 
       function resize() {
@@ -247,16 +249,20 @@ export default function InnovationCycle() {
         renderer.render(scene, camera);
       }
 
-      function drawStars(now: number) {
+      function drawStars(now: number, advance = true) {
         if (!starContext) return;
+        starsDrawnAt = now;
+        const isDark = isDarkTheme();
         starContext.clearRect(0, 0, starWidth, starHeight);
         for (const star of stars) {
-          star.x += star.vx;
-          star.y += star.vy;
-          if (star.x < 0) star.x = starWidth;
-          if (star.x > starWidth) star.x = 0;
-          if (star.y < 0) star.y = starHeight;
-          if (star.y > starHeight) star.y = 0;
+          if (advance) {
+            star.x += star.vx;
+            star.y += star.vy;
+            if (star.x < 0) star.x = starWidth;
+            if (star.x > starWidth) star.x = 0;
+            if (star.y < 0) star.y = starHeight;
+            if (star.y > starHeight) star.y = 0;
+          }
           const alpha = Math.max(
             0.15,
             star.alpha *
@@ -264,11 +270,18 @@ export default function InnovationCycle() {
                 0.5 *
                   Math.sin(now * 0.002 * star.pulseSpeed * 30 + star.pulseOffset)),
           );
+          const color = isDark
+            ? star.color
+            : star.color === '249,115,22'
+              ? '194,95,37'
+              : star.color === '59,130,246'
+                ? '38,96,181'
+                : '109,66,177';
           starContext.beginPath();
           starContext.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
-          starContext.fillStyle = `rgba(${star.color},${alpha})`;
+          starContext.fillStyle = `rgba(${color},${isDark ? alpha : 0.4 + alpha * 0.6})`;
           starContext.shadowBlur = star.radius > 1 ? 6 : 2;
-          starContext.shadowColor = `rgba(${star.color},0.8)`;
+          starContext.shadowColor = `rgba(${color},0.8)`;
           starContext.fill();
         }
         starContext.shadowBlur = 0;
@@ -552,11 +565,7 @@ export default function InnovationCycle() {
             THE INNOVATION CYCLE
           </div>
           <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 leading-tight sm:text-4xl lg:text-5xl">
-            The{' '}
-            <span className="triad-gradient-text bg-gradient-to-r bg-clip-text text-transparent from-orange-400 via-amber-300 to-emerald-400">
-              3 C’s
-            </span>{' '}
-            of Innovation
+            The 3 C’s of Innovation
           </h2>
           <p className="mt-4 text-slate-600 text-sm leading-relaxed sm:text-base">
             Bringing India&apos;s brightest minds, breakthrough ideas, and
@@ -623,124 +632,102 @@ export default function InnovationCycle() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-5 lg:col-span-6">
+          <div className="triad-steps lg:col-span-6">
             <div
               data-triad-pillar="connect"
-              className="liquid-glass-card active-pillar-connect group relative cursor-pointer rounded-2xl p-6 transition-all duration-300 sm:p-7"
+              className="triad-step active-pillar-connect group relative cursor-pointer"
               role="button"
               tabIndex={0}
               aria-pressed="true"
             >
-              <div className="pointer-events-none absolute right-0 top-0 h-36 w-36 rounded-full bg-blue-500/10 blur-2xl" />
-              <div className="flex items-start gap-4">
-                <div
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-700 shadow-inner transition-colors group-hover:bg-blue-500/20"
-                  aria-hidden="true"
-                >
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
+              <div className="triad-step-marker" aria-hidden="true">
+                <span className="triad-step-number">01</span>
+                <span className="triad-step-line" />
+              </div>
+              <div className="triad-step-body">
+                <div className="triad-step-heading">
+                  <div
+                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-700 shadow-inner transition-colors group-hover:bg-blue-500/20"
+                    aria-hidden="true"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                    />
-                  </svg>
-                </div>
-                <div className="flex-1">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                    </svg>
+                  </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-blue-700">
                     CONNECT
                   </h3>
-                  <p className="mt-2 text-sm font-normal leading-relaxed text-slate-600">
-                    Connecting emerging innovators, research institutions,
-                    industry leaders, experienced mentors, and investors to build
-                    meaningful partnerships.
-                  </p>
                 </div>
+                <p className="mt-3 text-sm font-normal leading-relaxed text-slate-600">
+                  Connecting emerging innovators, research institutions,
+                  industry leaders, experienced mentors, and investors to build
+                  meaningful partnerships.
+                </p>
               </div>
             </div>
 
             <div
               data-triad-pillar="collaborate"
-              className="liquid-glass-card group relative cursor-pointer rounded-2xl p-6 transition-all duration-300 sm:p-7"
+              className="triad-step group relative cursor-pointer"
               role="button"
               tabIndex={0}
               aria-pressed="false"
             >
-              <div className="pointer-events-none absolute right-0 top-0 h-36 w-36 rounded-full bg-purple-500/10 blur-2xl" />
-              <div className="flex items-start gap-4">
-                <div
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-700 shadow-inner transition-colors group-hover:bg-purple-500/20"
-                  aria-hidden="true"
-                >
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
+              <div className="triad-step-marker" aria-hidden="true">
+                <span className="triad-step-number">02</span>
+                <span className="triad-step-line" />
+              </div>
+              <div className="triad-step-body">
+                <div className="triad-step-heading">
+                  <div
+                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-700 shadow-inner transition-colors group-hover:bg-purple-500/20"
+                    aria-hidden="true"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                    />
-                  </svg>
-                </div>
-                <div className="flex-1">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-purple-700">
                     COLLABORATE
                   </h3>
-                  <p className="mt-2 text-sm font-normal leading-relaxed text-slate-600">
-                    Uniting diverse expertise, research capabilities, and
-                    resources to develop solutions for complex challenges and
-                    accelerate innovation.
-                  </p>
                 </div>
+                <p className="mt-3 text-sm font-normal leading-relaxed text-slate-600">
+                  Uniting diverse expertise, research capabilities, and
+                  resources to develop solutions for complex challenges and
+                  accelerate innovation.
+                </p>
               </div>
             </div>
 
             <div
               data-triad-pillar="create"
-              className="liquid-glass-card group relative cursor-pointer rounded-2xl p-6 transition-all duration-300 sm:p-7"
+              className="triad-step group relative cursor-pointer"
               role="button"
               tabIndex={0}
               aria-pressed="false"
             >
-              <div className="pointer-events-none absolute right-0 top-0 h-36 w-36 rounded-full bg-orange-500/10 blur-2xl" />
-              <div className="flex items-start gap-4">
-                <div
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-600 shadow-inner transition-colors group-hover:bg-orange-500/20"
-                  aria-hidden="true"
-                >
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
+              <div className="triad-step-marker" aria-hidden="true">
+                <span className="triad-step-number">03</span>
+              </div>
+              <div className="triad-step-body">
+                <div className="triad-step-heading">
+                  <div
+                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-600 shadow-inner transition-colors group-hover:bg-orange-500/20"
+                    aria-hidden="true"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"
-                    />
-                  </svg>
-                </div>
-                <div className="flex-1">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+                    </svg>
+                  </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-orange-700">
                     CREATE
                   </h3>
-                  <p className="mt-2 text-sm font-normal leading-relaxed text-slate-600">
-                    Supporting innovators in developing prototypes, advancing
-                    technologies, and scaling breakthrough solutions into
-                    market-ready outcomes.
-                  </p>
                 </div>
+                <p className="mt-3 text-sm font-normal leading-relaxed text-slate-600">
+                  Supporting innovators in developing prototypes, advancing
+                  technologies, and scaling breakthrough solutions into
+                  market-ready outcomes.
+                </p>
               </div>
             </div>
           </div>

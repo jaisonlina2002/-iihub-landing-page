@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Icon } from './icons';
 
@@ -161,24 +161,47 @@ function getPosition(index: number, activeIndex: number): CardPosition {
 }
 
 export default function OpportunitiesCatalog() {
+  const sectionRef = useRef<HTMLElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [isInView, setIsInView] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [navigationTick, setNavigationTick] = useState(0);
 
   useEffect(() => {
-    if (
-      isHovered ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+
+    const update = () => setPrefersReducedMotion(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || !('IntersectionObserver' in window)) {
+      setIsInView(true);
       return;
     }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsInView(Boolean(entry?.isIntersecting)),
+      { threshold: 0.15 },
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (isHovered || prefersReducedMotion || !isInView) return;
 
     const timer = window.setInterval(() => {
       setActiveIndex((current) => (current + 1) % CARDS.length);
     }, 2800);
 
     return () => window.clearInterval(timer);
-  }, [isHovered, navigationTick]);
+  }, [isHovered, isInView, prefersReducedMotion, navigationTick]);
 
   function goTo(index: number) {
     setActiveIndex((index + CARDS.length) % CARDS.length);
@@ -187,6 +210,7 @@ export default function OpportunitiesCatalog() {
 
   return (
     <section
+      ref={sectionRef}
       id="posts"
       className="ihub-catalog relative overflow-hidden py-20 sm:py-28"
       aria-labelledby="catalog-heading"
@@ -200,10 +224,7 @@ export default function OpportunitiesCatalog() {
             id="catalog-heading"
             className="font-heading text-3xl font-extrabold tracking-tight text-slate-900 text-balance sm:text-5xl"
           >
-            What you can{' '}
-            <span className="ihub-catalog-gradient bg-clip-text text-transparent">
-              post
-            </span>
+            What you can post
           </h2>
           <p className="text-base leading-7 text-slate-600 sm:text-lg">
             From early-stage prototypes and academic breakthroughs to funding
@@ -265,22 +286,23 @@ export default function OpportunitiesCatalog() {
             })}
           </div>
 
-          <div
-            className="mt-8 flex flex-wrap items-center justify-center gap-1.5 px-4 sm:gap-2"
-            role="group"
-            aria-label="Catalog slides"
-          >
-            {CARDS.map((card, index) => (
-              <button
-                key={card.title}
-                type="button"
-                data-active={index === activeIndex ? 'true' : undefined}
-                aria-label={`Go to opportunity slide ${index + 1}: ${card.title}`}
-                aria-current={index === activeIndex ? 'true' : undefined}
-                onClick={() => goTo(index)}
-                className="ihub-catalog-pill"
-              />
-            ))}
+          <div className="pointer-events-none absolute inset-0 z-30">
+            <button
+              type="button"
+              onClick={() => goTo(activeIndex - 1)}
+              aria-label="Previous opportunity"
+              className="ihub-catalog-control pointer-events-auto absolute top-[155px] -left-5 -translate-y-1/2 sm:top-[150px] sm:-left-8"
+            >
+              <span aria-hidden="true">{'<'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => goTo(activeIndex + 1)}
+              aria-label="Next opportunity"
+              className="ihub-catalog-control pointer-events-auto absolute top-[155px] -right-5 -translate-y-1/2 sm:top-[150px] sm:-right-8"
+            >
+              <span aria-hidden="true">{'>'}</span>
+            </button>
           </div>
         </div>
       </div>

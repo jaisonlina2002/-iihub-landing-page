@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, type CSSProperties } from 'react';
+import type { AnimationItem } from 'lottie-web';
+import { BASE_PATH } from '@/shared/utils/basePath';
 import {
   EARTH,
   GLYPHS,
   NEBULAE,
   OPPORTUNITY_ICONS,
   PARTICLES,
-  SHIELDS,
   STAGE,
   TN_DOTS,
   TN_DOT_STYLES,
@@ -49,8 +50,6 @@ const DOCUMENT = {
   fileName: 'IIHub_Future_Innovation.pdf',
   fileSize: '4.8 MB',
   uploadLabel: 'Uploading your idea',
-  verifiedTitle: 'Verified',
-  verifiedDetail: 'Your original idea. Securely recorded.',
 };
 
 const PROOFS = ['Ownership recorded', 'Ready to patent', 'NDA protected'];
@@ -106,6 +105,66 @@ type UploadJourneyProps = {
 
 export default function UploadJourney({ staticTime }: UploadJourneyProps) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const verificationAnimationRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = verificationAnimationRef.current;
+    if (!container) return;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let animation: AnimationItem | undefined;
+    let cancelled = false;
+    let loaded = false;
+    let direction: 1 | -1 = 1;
+
+    const applyMotion = () => {
+      if (!animation || !loaded) return;
+      if (motion.matches) {
+        animation.goToAndStop(animation.totalFrames - 1, true);
+      } else {
+        animation.play();
+      }
+    };
+    const onDataFailed = () => console.error('Failed to load the verification animation.');
+    const onComplete = () => {
+      if (!animation || motion.matches) return;
+      direction = direction === 1 ? -1 : 1;
+      animation.setDirection(direction);
+      animation.play();
+    };
+
+    motion.addEventListener('change', applyMotion);
+    import('lottie-web')
+      .then(({ default: lottie }) => {
+        if (cancelled) return;
+        animation = lottie.loadAnimation({
+          container,
+          renderer: 'svg',
+          loop: false,
+          autoplay: false,
+          path: `${BASE_PATH}/animations/verified-badge.json`,
+          rendererSettings: {
+            preserveAspectRatio: 'xMidYMid meet',
+            progressiveLoad: true,
+            hideOnTransparent: true,
+          },
+        });
+        animation.setSpeed(0.65);
+        animation.addEventListener('data_failed', onDataFailed);
+        animation.addEventListener('complete', onComplete);
+        animation.addEventListener('DOMLoaded', () => {
+          loaded = true;
+          applyMotion();
+        });
+      })
+      .catch((error: unknown) => console.error('Failed to initialize the verification animation.', error));
+
+    return () => {
+      cancelled = true;
+      motion.removeEventListener('change', applyMotion);
+      animation?.destroy();
+    };
+  }, []);
 
   // Scale the Figma-pixel cluster to the stage width.
   useEffect(() => {
@@ -136,7 +195,6 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
       counter: one('counter'),
       counterValue: one('counter-value'),
       scan: one('scan'),
-      shields: one('shields'),
       verifiedState: one('verified'),
       tnMap: one('tn-map'),
       scattering: one('scattering'),
@@ -148,7 +206,6 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
     const elements: JourneyElements = {
       ...(required as { [K in keyof typeof required]: NonNullable<(typeof required)[K]> }),
       stageTitles: all('stage-title'),
-      shieldPaths: all('shield-path'),
       proofs: all('proof'),
       trails: all('trail'),
       opportunities: all('opportunity'),
@@ -237,18 +294,6 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
           </svg>
 
           <div className="uj-panel-anchor">
-            <svg
-              className="uj-shields"
-              data-uj="shields"
-              viewBox="-40 -49 600 434"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path data-uj="shield-path" d={SHIELDS.left} pathLength={1} />
-              <path data-uj="shield-path" d={SHIELDS.right} pathLength={1} />
-            </svg>
-
             <div className="uj-panel" data-uj="panel">
               <span className="uj-glass-highlight" aria-hidden="true" />
               <p className="uj-category">{DOCUMENT.category}</p>
@@ -282,11 +327,7 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
                 </div>
 
                 <div className="uj-verified" data-uj="verified">
-                  <svg viewBox="0 0 24 18" aria-hidden="true" focusable="false">
-                    <path className="uj-stroke" d={GLYPHS.checkmark} stroke="#50e8bd" strokeWidth={3} />
-                  </svg>
-                  <p className="uj-verified-title">{DOCUMENT.verifiedTitle}</p>
-                  <p className="uj-verified-detail">{DOCUMENT.verifiedDetail}</p>
+                  <div ref={verificationAnimationRef} className="uj-verification-animation" role="img" aria-label="Ownership verification" />
                 </div>
               </div>
 

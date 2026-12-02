@@ -29,7 +29,7 @@ export default function LandingThemeToggle() {
           ? 'Switch landing page to light mode'
           : 'Switch landing page to dark mode'
       }
-      className={`inline-flex h-8 w-8 touch:min-h-11 touch:min-w-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 ${FOCUS}`}
+      className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 motion-reduce:transition-none ${FOCUS}`}
     >
       <svg
         data-landing-theme-icon="sun"

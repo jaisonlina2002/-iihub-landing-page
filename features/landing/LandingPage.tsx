@@ -8,6 +8,7 @@ import InnovationCycle from './InnovationCycle';
 import LandingNav from './LandingNav';
 import OpportunitiesCatalog from './OpportunitiesCatalog';
 import PreviewButton from './PreviewButton';
+import RevealOnScroll from './RevealOnScroll';
 import UploadJourney from './UploadJourney';
 import { LANDING_THEME_BOOTSTRAP, LANDING_THEME_ROOT_ID } from './landingTheme';
 import './landing-theme.css';
@@ -33,8 +34,9 @@ const FOCUS_ON_DARK =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 const BUTTON =
-  'inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-6 text-sm font-semibold transition-colors duration-200';
+  'inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-6 text-base font-semibold transition-colors duration-200 motion-reduce:transition-none';
 const BTN_PRIMARY = `${BUTTON} ${FOCUS} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`;
+const BTN_PRIMARY_ON_DARK = `${BUTTON} ${FOCUS_ON_DARK} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`;
 const BTN_OUTLINE = `${BUTTON} ${FOCUS} border border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50`;
 const BTN_CHAKRA = `${BUTTON} ${FOCUS} border border-blue-900/40 text-slate-50 ihub-enter-hub-button`;
 
@@ -49,9 +51,6 @@ const MOTION_CSS = `
 @keyframes lp-dash { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
 @keyframes lp-pulse-ring { 0% { transform: scale(0.9); opacity: 0.45; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
 @keyframes lp-sheen { to { background-position: 200% 50%; } }
-@keyframes lp-reveal { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
-@keyframes lp-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-
 .lp-rise { animation: lp-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .lp-swap { animation: lp-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .lp-hub { transform-box: fill-box; transform-origin: center; animation: lp-hub-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -61,14 +60,14 @@ const MOTION_CSS = `
 .lp-pulse { transform-box: fill-box; transform-origin: center; animation: lp-pulse-ring 3.2s ease-out infinite; }
 .lp-sheen { background-size: 200% 100%; animation: lp-sheen 7s linear infinite; }
 
-/* Scroll-driven entrances: browsers without support simply show the content. */
-@supports (animation-timeline: view()) {
-  .lp-reveal { animation: lp-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
-  .lp-bar { transform-origin: left; animation: lp-grow linear both; animation-timeline: view(); animation-range: entry 10% entry 80%; }
-}
+/* Scroll reveals: visible by default; JS enables one-shot reveal-once behavior. */
+.js-reveal .lp-reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1); }
+.js-reveal .lp-reveal.is-revealed { opacity: 1; transform: none; }
+.js-reveal .lp-bar { transform: scaleX(0); transform-origin: left; transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1); }
+.js-reveal .lp-bar.is-revealed { transform: scaleX(1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-rise, .lp-swap, .lp-hub, .lp-orbit, .lp-flow, .lp-pulse, .lp-sheen, .lp-reveal, .lp-bar { animation: none !important; }
+  .lp-rise, .lp-swap, .lp-hub, .lp-orbit, .lp-flow, .lp-pulse, .lp-sheen, .lp-reveal, .lp-bar { animation: none !important; transition: none !important; transform: none !important; opacity: 1 !important; }
   .lp-node { opacity: 1; animation: none !important; }
 }
 `;
@@ -148,11 +147,11 @@ function Hero() {
             className="mt-9 flex flex-col items-start gap-3 sm:flex-row"
             style={{ animationDelay: '0.24s' }}
           >
-            <PreviewButton className={`${BTN_PRIMARY} h-12 px-6 text-base sm:px-7`}>
+            <PreviewButton className={`${BTN_PRIMARY} h-12 px-6 sm:px-7`}>
               Create your account
               <span aria-hidden="true">&rarr;</span>
             </PreviewButton>
-            <PreviewButton className={`${BTN_CHAKRA} h-12 pl-12 pr-6 text-base sm:pl-14 sm:pr-7`}>
+            <PreviewButton className={`${BTN_CHAKRA} h-12 pl-12 pr-6 sm:pl-14 sm:pr-7`}>
               Enter Hub
             </PreviewButton>
           </div>
@@ -265,8 +264,8 @@ function Who() {
 /* ------------------------------------------------------------------ */
 
 function FinalCta() {
-  const signUpButton = `${BUTTON} ${FOCUS_ON_DARK} h-12 px-7 text-base font-bold ihub-horizon-button ihub-horizon-button--primary`;
-  const enterHubButton = `${BUTTON} ${FOCUS_ON_DARK} h-12 border px-7 text-base ihub-horizon-button ihub-horizon-button--secondary`;
+  const signUpButton = `${BTN_PRIMARY_ON_DARK} h-12 px-7`;
+  const enterHubButton = `${BUTTON} ${FOCUS_ON_DARK} h-12 border px-7 ihub-horizon-button ihub-horizon-button--secondary`;
 
   return (
     <section className="relative isolate overflow-hidden ihub-horizon py-24 text-center sm:py-32">
@@ -381,6 +380,7 @@ export default function LandingPage() {
       >
         Skip to content
       </a>
+      <RevealOnScroll />
       <LandingNav />
       <main id="main">
         <Hero />

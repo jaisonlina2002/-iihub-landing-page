@@ -47,9 +47,6 @@ export const TIMELINE = {
   /** Scan line travels 185px down the 298px panel (top 67px -> 252px). */
   scanTravel: [[0, 0], [4.6, 0], [6.25, 1], [18, 1]] as Keyframes,
 
-  shieldOpacity: [[0, 0], [5.2, 0], [5.5, 0.8], [15.5, 0.8], [16.3, 0], [18, 0]] as Keyframes,
-  shieldDraw: [[0, 0], [5.2, 0], [6.6, 1], [18, 1]] as Keyframes,
-
   verifiedState: [[0, 0], [6.5, 0], [6.95, 1], [15.7, 1], [16.3, 0], [18, 0]] as Keyframes,
 
   /** Ownership recorded, ready to patent, NDA protected — 0.25s apart. */
@@ -88,8 +85,6 @@ export type JourneyElements = {
   /** The number inside the counter (the % sign is a sibling). */
   counterValue: Element;
   scan: Element;
-  shields: Element;
-  shieldPaths: Element[];
   verifiedState: Element;
   proofs: Element[];
   trails: Element[];
@@ -162,8 +157,6 @@ export function buildJourneyTimeline(el: JourneyElements): gsap.core.Timeline {
   // Protect & verify ---------------------------------------------------------------
   addTrack(tl, el.scan, 'opacity', TIMELINE.scanOpacity);
   addTrack(tl, el.scan, 'top', TIMELINE.scanTravel, { map: (v) => `${((67 + 185 * v) / 298) * 100}%` });
-  addTrack(tl, el.shields, 'opacity', TIMELINE.shieldOpacity);
-  addTrack(tl, el.shieldPaths, 'strokeDashoffset', TIMELINE.shieldDraw, { map: trimEnd });
   addTrack(tl, el.verifiedState, 'opacity', TIMELINE.verifiedState);
   el.proofs.forEach((proof, i) => addTrack(tl, proof, 'opacity', TIMELINE.proofs[i]));
 

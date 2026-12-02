@@ -8,7 +8,7 @@
  * is an SVG that scales with the stage on its own.
  *
  * Mobile (< 768px): the same elements reflow into a column — titles, glass
- * document with shields, proof labels, then a 2 x 2 opportunity grid.
+ * document, proof labels, then a 2 x 2 opportunity grid.
  */
 
 .uj-section {
@@ -141,29 +141,6 @@
   top: 365px;
   width: 520px;
 }
-.uj-shields {
-  position: absolute;
-  /* Shield artwork spans x -40..560, y -49..385 around the 520 x 298 panel. */
-  left: -7.6923%;
-  top: -16.443%;
-  width: 115.3846%;
-  height: 145.6376%;
-  overflow: visible;
-  pointer-events: none;
-  opacity: 0;
-  filter: drop-shadow(0 0 12px rgba(31, 191, 238, 0.45));
-}
-.uj-shields path {
-  fill: none;
-  stroke: #4fe9d1;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
-  vector-effect: non-scaling-stroke;
-}
-
 .uj-panel {
   position: relative;
   height: 298px;
@@ -294,31 +271,13 @@
 }
 .uj-verified {
   display: grid;
-  grid-template-columns: 24px 1fr;
-  column-gap: 17px;
-  align-items: start;
+  place-items: center;
+  height: 56px;
   opacity: 0;
 }
-.uj-verified svg {
-  width: 24px;
-  height: 18px;
-  margin: 4px 0 0 2px;
-  overflow: visible;
-}
-.uj-verified-title {
-  margin: 1px 0 0;
-  color: #65e8c2;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 22px;
-  text-transform: uppercase;
-}
-.uj-verified-detail {
-  grid-column: 2;
-  margin: 11px 0 0;
-  color: #a7c2d9;
-  font-size: 14px;
-  line-height: 17px;
+.uj-verification-animation {
+  width: 52px;
+  height: 52px;
 }
 .uj-scan {
   position: absolute;
@@ -336,23 +295,27 @@
 /* Proof labels --------------------------------------------------------------------- */
 .uj-proofs {
   position: absolute;
-  left: 547px;
+  left: 525px;
   top: 782px;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 870px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .uj-proof {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: 11px;
-  width: 290px;
+  min-width: 0;
   color: #95cecb;
   font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   letter-spacing: 0.08em;
+  text-align: center;
   text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
@@ -361,7 +324,6 @@
   flex: 0 0 auto;
   width: 11px;
   height: 9px;
-  margin-top: 3px;
   overflow: visible;
 }
 
@@ -465,7 +427,7 @@
     left: auto;
     top: auto;
     width: min(calc((100vw - 40px) / 1.16), 400px);
-    /* Room for the shield tips above and below the panel. */
+    /* Breathing room above and below the panel. */
     margin: 64px 0 52px;
   }
   .uj-panel {
@@ -486,28 +448,23 @@
   .uj-upload-label { font-size: 13px; line-height: 16px; }
   .uj-counter { font-size: 15px; line-height: 18px; }
   .uj-progress-rail { margin-top: 14px; }
-  .uj-verified { grid-template-columns: 20px 1fr; column-gap: 12px; }
-  .uj-verified svg { width: 20px; height: 15px; margin: 2px 0 0 0; }
-  .uj-verified-title { margin-top: 0; font-size: 15px; line-height: 19px; }
-  .uj-verified-detail { margin-top: 6px; font-size: 13px; line-height: 17px; }
+  .uj-verified { height: 45px; }
+  .uj-verification-animation { width: 41px; height: 41px; }
 
   .uj-proofs {
     position: relative;
     left: auto;
     top: auto;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px 18px;
+    width: 100%;
     max-width: 22rem;
   }
   .uj-proof {
-    width: auto;
-    gap: 7px;
+    gap: 4px;
     font-size: 11px;
     line-height: 14px;
     letter-spacing: 0.06em;
+    white-space: normal;
   }
-  .uj-proof svg { margin-top: 2px; }
 
   .uj-opps {
     display: grid;
@@ -536,4 +493,94 @@
     line-height: 19px;
     white-space: normal;
   }
+}
+
+/* Light theme --------------------------------------------------------------------- */
+.landing-theme[data-landing-theme='light'] .uj-section,
+.landing-theme[data-landing-theme='light'] .uj-stage {
+  background: #fff;
+  color: #0f172a;
+}
+.landing-theme[data-landing-theme='light'] .uj-title-marker {
+  color: #036b93;
+}
+.landing-theme[data-landing-theme='light'] .uj-title-headline,
+.landing-theme[data-landing-theme='light'] .uj-doc-name {
+  color: #0f172a;
+}
+.landing-theme[data-landing-theme='light'] .uj-title-description,
+.landing-theme[data-landing-theme='light'] .uj-category,
+.landing-theme[data-landing-theme='light'] .uj-doc-size,
+.landing-theme[data-landing-theme='light'] .uj-upload-label {
+  color: #475569;
+}
+.landing-theme[data-landing-theme='light'] .uj-panel {
+  border-color: rgba(57, 128, 164, 0.3);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 24px 60px rgba(37, 74, 106, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.landing-theme[data-landing-theme='light'] .uj-doc-tile {
+  color: #0876a4;
+  background: rgba(43, 155, 255, 0.1);
+}
+.landing-theme[data-landing-theme='light'] .uj-doc-glyph,
+.landing-theme[data-landing-theme='light'] .uj-counter {
+  color: #036b93;
+}
+.landing-theme[data-landing-theme='light'] .uj-divider,
+.landing-theme[data-landing-theme='light'] .uj-progress-rail {
+  background: rgba(57, 128, 164, 0.24);
+}
+.landing-theme[data-landing-theme='light'] .uj-progress-fill {
+  background: #0787b2;
+  box-shadow: 0 0 12px rgba(7, 135, 178, 0.3);
+}
+.landing-theme[data-landing-theme='light'] .uj-proof {
+  color: #12675e;
+}
+.landing-theme[data-landing-theme='light'] .uj-opp-label {
+  color: #263b51;
+}
+.landing-theme[data-landing-theme='light'] .uj-opp svg {
+  color: #087995;
+  filter: drop-shadow(0 0 7px rgba(8, 121, 149, 0.22));
+}
+.landing-theme[data-landing-theme='light'] .uj-opp--funding svg {
+  color: #6751b4;
+}
+.landing-theme[data-landing-theme='light'] .uj-opp--industry svg {
+  color: #087b69;
+}
+.landing-theme[data-landing-theme='light'] .uj-trail {
+  stroke: #087995;
+}
+.landing-theme[data-landing-theme='light'] .uj-trail:nth-child(2) {
+  stroke: #6751b4;
+}
+.landing-theme[data-landing-theme='light'] .uj-trail:nth-child(3) {
+  stroke: #087b69;
+}
+.landing-theme[data-landing-theme='light'] .uj-tn g {
+  fill: #087eae;
+}
+.landing-theme[data-landing-theme='light'] .uj-backdrop > circle {
+  fill: #1683ad;
+}
+.landing-theme[data-landing-theme='light'] .uj-backdrop [id^='uj-nebula-'] stop:first-child {
+  stop-color: #7bc8e3;
+  stop-opacity: 0.08;
+}
+.landing-theme[data-landing-theme='light'] #uj-ocean stop:nth-child(1) { stop-color: #d6edf5; }
+.landing-theme[data-landing-theme='light'] #uj-ocean stop:nth-child(2) { stop-color: #e5f4f9; }
+.landing-theme[data-landing-theme='light'] #uj-ocean stop:nth-child(3) { stop-color: #f7fcfd; }
+.landing-theme[data-landing-theme='light'] #uj-limb stop { stop-color: #fff; }
+.landing-theme[data-landing-theme='light'] .uj-backdrop > g[mask] > path {
+  fill: #b9dce6;
+  stroke: #6aa9bd;
+}
+.landing-theme[data-landing-theme='light'] .uj-backdrop > g[mask] > g {
+  stroke: #5a9db3;
+}
+.landing-theme[data-landing-theme='light'] .uj-backdrop > path[stroke] {
+  stroke: #1687ae;
 }
