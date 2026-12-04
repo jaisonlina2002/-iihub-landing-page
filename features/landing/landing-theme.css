@@ -1771,7 +1771,8 @@
 }
 
 .ihub-catalog-card {
-  position: absolute;
+  position: relative;
+  grid-area: 1 / 1;
   top: 0;
   left: 50%;
   width: min(320px, calc(100vw - 80px));
@@ -1876,14 +1877,6 @@
   box-shadow:
     0 0 35px rgb(255 103 31 / 0.25),
     inset 0 0 20px rgb(255 103 31 / 0.15);
-}
-
-.ihub-catalog-action {
-  border-top: 1px solid rgb(226 232 240 / 0.6);
-}
-
-.landing-theme[data-landing-theme='dark'] .ihub-catalog-action {
-  border-top-color: rgb(255 255 255 / 0.1);
 }
 
 .ihub-catalog-control {

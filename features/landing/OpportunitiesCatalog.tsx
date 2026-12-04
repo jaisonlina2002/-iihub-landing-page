@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 type CatalogCard = {
   title: string;
   kicker: string;
   description: string;
-  accent: string;
   hover: string;
 };
 
@@ -17,7 +16,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Undergraduate Innovation',
     description:
       'Capstone engineering prototypes, applied lab experiments, and hardware builds ready for peer and mentor evaluation.',
-    accent: 'text-[#FF671F]',
     hover: 'group-hover:text-[#FF671F]',
   },
   {
@@ -25,7 +23,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Postgraduate Research',
     description:
       'Advanced dissertations, domain-specialized deep-tech implementations, and multi-disciplinary systems.',
-    accent: 'text-amber-500',
     hover: 'group-hover:text-amber-500',
   },
   {
@@ -33,7 +30,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Academic Benchmark',
     description:
       "Rigorous doctoral and master's dissertations anchored with academic citations and cryptographic provenance.",
-    accent: 'text-emerald-500',
     hover: 'group-hover:text-emerald-500',
   },
   {
@@ -41,7 +37,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Peer-Reviewed Discoveries',
     description:
       'Published findings, pre-prints, and breakthrough scientific papers open to citations, syndication, and R&D licensing.',
-    accent: 'text-blue-500',
     hover: 'group-hover:text-blue-500',
   },
   {
@@ -49,7 +44,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Early-Stage Spark',
     description:
       'Validated conceptual models, market hypotheses, and problem-solving architectures seeking early collaborators.',
-    accent: 'text-[#FF671F]',
     hover: 'group-hover:text-[#FF671F]',
   },
   {
@@ -57,7 +51,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Incorporated Deep-Tech',
     description:
       'Active entities with functional MVPs, traction metrics, capitalization structures, and pilot enterprise deployments.',
-    accent: 'text-teal-500',
     hover: 'group-hover:text-teal-500',
   },
   {
@@ -65,7 +58,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Industry & National R&D',
     description:
       'Real-world operational challenges published by enterprises, defense hubs, and PSUs seeking innovative solutions.',
-    accent: 'text-indigo-500',
     hover: 'group-hover:text-indigo-500',
   },
   {
@@ -73,7 +65,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Hands-On Experience',
     description:
       'Dedicated student and scholar roles in high-growth deep-tech ventures, premier research labs, and incubators.',
-    accent: 'text-teal-500',
     hover: 'group-hover:text-teal-500',
   },
   {
@@ -81,7 +72,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Career Opportunities',
     description:
       'High-impact engineering, scientific, and leadership positions across funded startups and sovereign R&D institutions.',
-    accent: 'text-blue-500',
     hover: 'group-hover:text-blue-500',
   },
   {
@@ -89,7 +79,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Specialized Deliverables',
     description:
       'Contractual missions for rapid CAD modeling, algorithmic optimization, synthesis, and prototyping.',
-    accent: 'text-amber-500',
     hover: 'group-hover:text-amber-500',
   },
   {
@@ -97,7 +86,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Strategic Advisory',
     description:
       'Hands-on guidance pairings with Tier-1 scientists, venture partners, and seasoned technical founders.',
-    accent: 'text-indigo-500',
     hover: 'group-hover:text-indigo-500',
   },
   {
@@ -105,7 +93,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Competitive Sprint',
     description:
       'Fast-paced innovation sprints tackling national priorities, dual-use technologies, and web-scale infrastructure.',
-    accent: 'text-rose-500',
     hover: 'group-hover:text-rose-500',
   },
   {
@@ -113,7 +100,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Sovereign Prizes',
     description:
       'Grand innovation prize competitions with milestone-based rewards and direct government sandbox access.',
-    accent: 'text-amber-500',
     hover: 'group-hover:text-amber-500',
   },
   {
@@ -121,7 +107,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Capital Inflow',
     description:
       'Pre-seed grants, sovereign syndicate conduits, CSR innovation funding, and non-dilutive research capital.',
-    accent: 'text-emerald-500',
     hover: 'group-hover:text-emerald-500',
   },
   {
@@ -129,7 +114,6 @@ const CARDS: CatalogCard[] = [
     kicker: 'Shared Infrastructure',
     description:
       'Bookable slots for certified clean rooms, supercomputing clusters, cryogenic chambers, and nanofab equipment.',
-    accent: 'text-[#FF671F]',
     hover: 'group-hover:text-[#FF671F]',
   },
 ];
@@ -211,11 +195,11 @@ export default function OpportunitiesCatalog() {
     <section
       ref={sectionRef}
       id="posts"
-      className="ihub-catalog relative scroll-mt-24 overflow-hidden py-20 sm:py-28"
+      className="ihub-catalog relative scroll-mt-24 overflow-hidden py-14 sm:py-20"
       aria-labelledby="catalog-heading"
     >
       <div id="opportunities-catalog" className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <div className="mx-auto mb-12 max-w-3xl space-y-4 text-center">
+        <div className="mx-auto mb-8 max-w-3xl space-y-4 text-center">
           <p className="ihub-catalog-eyebrow text-sm font-bold uppercase tracking-[0.18em] sm:text-base">
             Catalog of Opportunities
           </p>
@@ -237,7 +221,7 @@ export default function OpportunitiesCatalog() {
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
-          <div className="ihub-catalog-viewport relative flex h-[370px] w-full items-center justify-center sm:h-[350px]">
+          <div className="ihub-catalog-viewport relative grid w-full py-4">
             {CARDS.map((card, index) => {
               const position = getPosition(index, activeIndex);
 
@@ -259,7 +243,7 @@ export default function OpportunitiesCatalog() {
                   onClick={() => goTo(index)}
                   className="ihub-catalog-card"
                 >
-                  <span className="ihub-catalog-surface group flex h-[310px] w-full flex-col justify-between rounded-2xl p-6 shadow-xl backdrop-blur-2xl sm:h-[300px] sm:p-7">
+                  <span className="ihub-catalog-surface group flex h-full min-h-[180px] w-full flex-col rounded-2xl p-6 shadow-xl backdrop-blur-2xl sm:p-7">
                     <span className="block">
                       <span
                         className={`block text-lg font-bold text-slate-900 transition-colors ${card.hover}`}
@@ -273,12 +257,6 @@ export default function OpportunitiesCatalog() {
                         {card.description}
                       </span>
                     </span>
-                    <span
-                      className={`ihub-catalog-action mt-4 flex items-center gap-1 text-[11px] font-semibold ${card.accent}`}
-                    >
-                      <span>Explore Artifacts</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
                   </span>
                 </button>
               );
@@ -290,7 +268,7 @@ export default function OpportunitiesCatalog() {
               type="button"
               onClick={() => goTo(activeIndex - 1)}
               aria-label="Previous opportunity"
-              className="ihub-catalog-control pointer-events-auto absolute top-[155px] -left-5 -translate-y-1/2 sm:top-[150px] sm:-left-8"
+              className="ihub-catalog-control pointer-events-auto absolute top-1/2 -left-5 -translate-y-1/2 sm:-left-8"
             >
               <ChevronLeft className="h-6 w-6" aria-hidden="true" />
             </button>
@@ -298,7 +276,7 @@ export default function OpportunitiesCatalog() {
               type="button"
               onClick={() => goTo(activeIndex + 1)}
               aria-label="Next opportunity"
-              className="ihub-catalog-control pointer-events-auto absolute top-[155px] -right-5 -translate-y-1/2 sm:top-[150px] sm:-right-8"
+              className="ihub-catalog-control pointer-events-auto absolute top-1/2 -right-5 -translate-y-1/2 sm:-right-8"
             >
               <ChevronRight className="h-6 w-6" aria-hidden="true" />
             </button>
