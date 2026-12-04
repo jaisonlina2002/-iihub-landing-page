@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-
-import { Icon } from './icons';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 type CatalogCard = {
   title: string;
@@ -212,7 +211,7 @@ export default function OpportunitiesCatalog() {
     <section
       ref={sectionRef}
       id="posts"
-      className="ihub-catalog relative overflow-hidden py-20 sm:py-28"
+      className="ihub-catalog relative scroll-mt-24 overflow-hidden py-20 sm:py-28"
       aria-labelledby="catalog-heading"
     >
       <div id="opportunities-catalog" className="mx-auto w-full max-w-6xl px-5 sm:px-8">
@@ -278,7 +277,7 @@ export default function OpportunitiesCatalog() {
                       className={`ihub-catalog-action mt-4 flex items-center gap-1 text-[11px] font-semibold ${card.accent}`}
                     >
                       <span>Explore Artifacts</span>
-                      <Icon name="arrow" className="h-3.5 w-3.5" />
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                   </span>
                 </button>
@@ -293,7 +292,7 @@ export default function OpportunitiesCatalog() {
               aria-label="Previous opportunity"
               className="ihub-catalog-control pointer-events-auto absolute top-[155px] -left-5 -translate-y-1/2 sm:top-[150px] sm:-left-8"
             >
-              <span aria-hidden="true">{'<'}</span>
+              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -301,7 +300,7 @@ export default function OpportunitiesCatalog() {
               aria-label="Next opportunity"
               className="ihub-catalog-control pointer-events-auto absolute top-[155px] -right-5 -translate-y-1/2 sm:top-[150px] sm:-right-8"
             >
-              <span aria-hidden="true">{'>'}</span>
+              <ChevronRight className="h-6 w-6" aria-hidden="true" />
             </button>
           </div>
         </div>

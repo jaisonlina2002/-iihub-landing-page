@@ -1,9 +1,12 @@
+import { ArrowRight, LogIn, UserPlus } from 'lucide-react';
+
 import { BASE_PATH } from '@/shared/utils/basePath';
 import { SITE_CONTACT, SITE_FULL_NAME, SITE_NAME, copyrightLine } from '@/shared/utils/site';
 
 import AudienceTabs from './AudienceTabs';
 import EcosystemMap from './EcosystemMap';
 import Growth from './Growth';
+import GlassButton from './GlassButton';
 import InnovationCycle from './InnovationCycle';
 import LandingNav from './LandingNav';
 import OpportunitiesCatalog from './OpportunitiesCatalog';
@@ -35,10 +38,7 @@ const FOCUS_ON_DARK =
 
 const BUTTON =
   'inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-6 text-base font-semibold transition-colors duration-200 motion-reduce:transition-none';
-const BTN_PRIMARY = `${BUTTON} ${FOCUS} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`;
-const BTN_PRIMARY_ON_DARK = `${BUTTON} ${FOCUS_ON_DARK} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`;
 const BTN_OUTLINE = `${BUTTON} ${FOCUS} border border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50`;
-const BTN_CHAKRA = `${BUTTON} ${FOCUS} border border-blue-900/40 text-slate-50 ihub-enter-hub-button`;
 
 const HEADLINE_GRADIENT =
   'linear-gradient(90deg, #4F46E5, #0D9488, #10B981, #4F46E5)';
@@ -82,27 +82,27 @@ function Hero() {
     {
       label: 'Professional networks',
       className: 'ihub-map-badge--network',
-      src: `${BASE_PATH}/landing-images/professional-networks.png`,
+      src: `${BASE_PATH}/landing-images/india-map-icons/professional-networks.png`,
     },
     {
       label: 'Career opportunities',
       className: 'ihub-map-badge--career',
-      src: `${BASE_PATH}/landing-images/career-opportunities.png`,
+      src: `${BASE_PATH}/landing-images/india-map-icons/career-opportunities.png`,
     },
     {
       label: 'Learning and research',
       className: 'ihub-map-badge--research',
-      src: `${BASE_PATH}/landing-images/learning-research.png`,
+      src: `${BASE_PATH}/landing-images/india-map-icons/learning-research.png`,
     },
     {
       label: 'Industry connections',
       className: 'ihub-map-badge--industry',
-      src: `${BASE_PATH}/landing-images/industry-connections.png`,
+      src: `${BASE_PATH}/landing-images/india-map-icons/industry-connections.png`,
     },
   ];
 
   return (
-    <section className="ihub-hero relative isolate overflow-hidden bg-slate-50">
+    <section id="home" className="ihub-hero relative isolate scroll-mt-24 overflow-hidden bg-slate-50">
       <div aria-hidden="true" className="ihub-hero-glow ihub-hero-glow--saffron" />
       <div aria-hidden="true" className="ihub-hero-glow ihub-hero-glow--green" />
 
@@ -147,13 +147,12 @@ function Hero() {
             className="mt-9 flex flex-col items-start gap-3 sm:flex-row"
             style={{ animationDelay: '0.24s' }}
           >
-            <PreviewButton className={`${BTN_PRIMARY} h-12 px-6 sm:px-7`}>
+            <GlassButton className={`h-12 text-base font-semibold ${FOCUS}`} icon={<ArrowRight />}>
               Create your account
-              <span aria-hidden="true">&rarr;</span>
-            </PreviewButton>
-            <PreviewButton className={`${BTN_CHAKRA} h-12 pl-12 pr-6 sm:pl-14 sm:pr-7`}>
+            </GlassButton>
+            <GlassButton className={`h-12 text-base font-semibold ${FOCUS}`} icon={<LogIn />}>
               Enter Hub
-            </PreviewButton>
+            </GlassButton>
           </div>
         </div>
 
@@ -210,21 +209,12 @@ function Hero() {
 
 function Ecosystem() {
   return (
-    <section id="ecosystem" className="scroll-mt-24 bg-slate-50 pb-20 sm:pb-28">
-      <div className={CONTAINER}>
-        <div className="lp-reveal mx-auto max-w-2xl text-center">
-          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-4xl">
-            One platform. Complete innovation ecosystem.
-          </h2>
-          <p className="mt-4 text-base leading-7 text-slate-600">
-            Seven pillars on a single network, from the first project to a
-            funded venture. Connect, collaborate, create.
-          </p>
-        </div>
-
-        <div className="mx-auto mt-10 w-full">
-          <EcosystemMap />
-        </div>
+    <section
+      id="ecosystem"
+      className="ihub-orbital-section scroll-mt-24 py-16 sm:py-20 lg:py-24"
+    >
+      <div className="mx-auto w-full max-w-6xl px-0 sm:px-8">
+        <EcosystemMap />
       </div>
     </section>
   );
@@ -245,8 +235,8 @@ function Why() {
 function Who() {
   return (
     <section id="who" className="scroll-mt-24 bg-slate-50 py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <div className="lp-reveal max-w-2xl">
+      <div className={`${CONTAINER} lp-reveal ihub-who-reveal`}>
+        <div className="ihub-who-enter ihub-who-heading max-w-2xl">
           <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
             Pick who you are. See what you get.
           </h2>
@@ -264,9 +254,6 @@ function Who() {
 /* ------------------------------------------------------------------ */
 
 function FinalCta() {
-  const signUpButton = `${BTN_PRIMARY_ON_DARK} h-12 px-7`;
-  const enterHubButton = `${BUTTON} ${FOCUS_ON_DARK} h-12 border px-7 ihub-horizon-button ihub-horizon-button--secondary`;
-
   return (
     <section className="relative isolate overflow-hidden ihub-horizon py-24 text-center sm:py-32">
       <div
@@ -306,12 +293,12 @@ function FinalCta() {
           className="lp-reveal mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row"
           style={{ animationDelay: '0.24s' }}
         >
-          <PreviewButton className={signUpButton}>
+          <GlassButton className={`h-12 text-base font-semibold ${FOCUS}`} icon={<UserPlus />}>
             Sign Up Now
-          </PreviewButton>
-          <PreviewButton className={enterHubButton}>
+          </GlassButton>
+          <GlassButton className={`h-12 text-base font-semibold ${FOCUS}`} icon={<LogIn />}>
             Enter Hub
-          </PreviewButton>
+          </GlassButton>
         </div>
       </div>
     </section>

@@ -10,10 +10,13 @@ import type { IconName } from './icons';
  */
 
 export const NAV_LINKS = [
+  { href: '#home', label: 'Home' },
   { href: '#ecosystem', label: 'Ecosystem' },
-  { href: '#who', label: 'Who it is for' },
+  { href: '#posts', label: 'Opportunities' },
+  { href: '#why', label: 'How it works' },
+  { href: '#who', label: "Who it's for" },
   { href: '#growth', label: 'How you grow' },
-  { href: '#organisations', label: 'Organisations' },
+  { href: '#sovereign-triad', label: 'IIHUB Innovation' },
 ] as const;
 
 /** Facts about the product itself (FRD / Master doc), not usage statistics. */

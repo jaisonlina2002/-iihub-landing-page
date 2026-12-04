@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { AnimationItem } from 'lottie-web';
+import { Check, Factory, File, FlaskConical, GraduationCap, TrendingUp } from 'lucide-react';
 import { BASE_PATH } from '@/shared/utils/basePath';
 import {
   EARTH,
-  GLYPHS,
   NEBULAE,
-  OPPORTUNITY_ICONS,
   PARTICLES,
   STAGE,
   TN_DOTS,
@@ -54,7 +53,14 @@ const DOCUMENT = {
 
 const PROOFS = ['Ownership recorded', 'Ready to patent', 'NDA protected'];
 
-type OpportunityKey = keyof typeof OPPORTUNITY_ICONS;
+type OpportunityKey = 'internships' | 'funding' | 'industry' | 'lab';
+
+const OPPORTUNITY_ICONS = {
+  internships: GraduationCap,
+  funding: TrendingUp,
+  industry: Factory,
+  lab: FlaskConical,
+} satisfies Record<OpportunityKey, typeof GraduationCap>;
 
 /** Order matters: it is the order the timeline reveals them in. */
 const OPPORTUNITIES: { key: OpportunityKey; label: string; color: string; glow: string }[] = [
@@ -300,9 +306,7 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
 
               <div className="uj-doc">
                 <span className="uj-doc-tile" aria-hidden="true">
-                  <svg viewBox="0 0 33 46" focusable="false">
-                    <path className="uj-stroke" d={GLYPHS.pdfPage} stroke="#6bcfff" strokeWidth={1.8} />
-                  </svg>
+                  <File focusable="false" />
                   <span className="uj-doc-glyph">{DOCUMENT.fileType}</span>
                 </span>
                 <div className="uj-doc-text">
@@ -338,28 +342,27 @@ export default function UploadJourney({ staticTime }: UploadJourneyProps) {
           <ul className="uj-proofs">
             {PROOFS.map((proof) => (
               <li key={proof} className="uj-proof" data-uj="proof">
-                <svg viewBox="0 0 11 9" aria-hidden="true" focusable="false">
-                  <path className="uj-stroke" d={GLYPHS.tick} stroke="#62e8cc" strokeWidth={1.5} />
-                </svg>
+                <Check aria-hidden="true" focusable="false" />
                 {proof}
               </li>
             ))}
           </ul>
 
           <ul className="uj-opps">
-            {OPPORTUNITIES.map(({ key, label, color, glow }) => (
-              <li
-                key={key}
-                className={`uj-opp uj-opp--${key}`}
-                data-uj="opportunity"
-                style={{ '--uj-glow': glow, color } as CSSProperties}
-              >
-                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-                  <path className="uj-stroke" d={OPPORTUNITY_ICONS[key]} strokeWidth={2.5} />
-                </svg>
-                <span className="uj-opp-label">{label}</span>
-              </li>
-            ))}
+            {OPPORTUNITIES.map(({ key, label, color, glow }) => {
+              const OpportunityIcon = OPPORTUNITY_ICONS[key];
+              return (
+                <li
+                  key={key}
+                  className={`uj-opp uj-opp--${key}`}
+                  data-uj="opportunity"
+                  style={{ '--uj-glow': glow, color } as CSSProperties}
+                >
+                  <OpportunityIcon aria-hidden="true" focusable="false" />
+                  <span className="uj-opp-label">{label}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>

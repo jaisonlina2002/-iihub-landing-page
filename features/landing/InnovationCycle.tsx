@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { BASE_PATH } from '@/shared/utils/basePath';
+
 import { LANDING_THEME_ROOT_ID } from './landingTheme';
 
 type PillarName = 'connect' | 'collaborate' | 'create';
@@ -540,7 +542,7 @@ export default function InnovationCycle() {
     <section
       ref={sectionRef}
       id="sovereign-triad"
-      className="sovereign-triad relative z-10 w-full overflow-hidden border-b border-slate-200/60 bg-slate-50 text-slate-900"
+      className="sovereign-triad relative z-10 w-full scroll-mt-24 overflow-hidden border-b border-slate-200/60 bg-slate-50 text-slate-900"
     >
       <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
         <div className="glow-orb-saffron absolute left-1/2 top-1/2 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 blur-3xl opacity-20" />
@@ -650,9 +652,7 @@ export default function InnovationCycle() {
                     className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-700 shadow-inner transition-colors group-hover:bg-blue-500/20"
                     aria-hidden="true"
                   >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-                    </svg>
+                    <img src={`${BASE_PATH}/landing-images/connect.png`} alt="" width={20} height={20} className="h-5 w-5 object-contain" />
                   </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-blue-700">
                     CONNECT
@@ -683,9 +683,7 @@ export default function InnovationCycle() {
                     className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-700 shadow-inner transition-colors group-hover:bg-purple-500/20"
                     aria-hidden="true"
                   >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
+                    <img src={`${BASE_PATH}/landing-images/collaborate.png`} alt="" width={20} height={20} className="h-5 w-5 object-contain" />
                   </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-purple-700">
                     COLLABORATE
@@ -715,9 +713,7 @@ export default function InnovationCycle() {
                     className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-600 shadow-inner transition-colors group-hover:bg-orange-500/20"
                     aria-hidden="true"
                   >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
-                    </svg>
+                    <img src={`${BASE_PATH}/landing-images/create.png`} alt="" width={20} height={20} className="h-5 w-5 object-contain" />
                   </div>
                   <h3 className="flex items-center gap-2 text-2xl font-extrabold tracking-wide text-slate-900 transition-colors group-hover:text-orange-700">
                     CREATE

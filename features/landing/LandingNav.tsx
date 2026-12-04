@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { LogIn, Menu, UserPlus, X } from 'lucide-react';
 
 import { BASE_PATH } from '@/shared/utils/basePath';
 
 import { NAV_LINKS } from './content';
+import GlassButton from './GlassButton';
 import LandingThemeToggle from './LandingThemeToggle';
 import PreviewButton from './PreviewButton';
 
@@ -19,6 +21,8 @@ export default function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState<string>('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const navInnerRef = useRef<HTMLDivElement>(null);
+  const scrollFrameRef = useRef<number | null>(null);
 
   // Firm up the bar after the first few pixels of scrolling.
   useEffect(() => {
@@ -28,24 +32,95 @@ export default function LandingNav() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Mark the link of the section that crosses the middle of the screen.
+  // Keep the active link in sync with the section under the sticky bar.
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const sections = NAV_LINKS.map((link) =>
-      document.getElementById(link.href.slice(1)),
-    ).filter((el): el is HTMLElement => el !== null);
+    const sections = NAV_LINKS.flatMap((link) => {
+      const element = document.getElementById(link.href.slice(1));
+      return element ? [{ href: link.href, element }] : [];
+    });
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(`#${entry.target.id}`);
+    if (sections.length === 0) return;
+
+    const getOffset = () =>
+      (navInnerRef.current?.getBoundingClientRect().height ?? 0) + 28;
+
+    const updateActive = () => {
+      const activationOffset = getOffset() + 2;
+      const scrollY = window.scrollY;
+      let next = sections[0]?.href ?? '';
+
+      if (scrollY > 4) {
+        for (const section of sections) {
+          if (section.element.getBoundingClientRect().top <= activationOffset) {
+            next = section.href;
+          }
         }
-      },
-      { rootMargin: '-45% 0px -50% 0px' },
-    );
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
+
+        const pageBottom = window.innerHeight + scrollY;
+        if (pageBottom >= document.documentElement.scrollHeight - 4) {
+          next = sections[sections.length - 1]?.href ?? next;
+        }
+      }
+
+      setActive((current) => (current === next ? current : next));
+    };
+
+    const scheduleUpdate = () => {
+      if (scrollFrameRef.current !== null) return;
+      scrollFrameRef.current = window.requestAnimationFrame(() => {
+        scrollFrameRef.current = null;
+        updateActive();
+      });
+    };
+
+    updateActive();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('hashchange', scheduleUpdate);
+
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('hashchange', scheduleUpdate);
+      if (scrollFrameRef.current !== null) {
+        window.cancelAnimationFrame(scrollFrameRef.current);
+        scrollFrameRef.current = null;
+      }
+    };
   }, []);
+
+  function handleNavClick(
+    event: ReactMouseEvent<HTMLAnchorElement>,
+    href: string,
+  ) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+
+    const target = document.getElementById(href.slice(1));
+    if (!target) return;
+
+    event.preventDefault();
+    setMenuOpen(false);
+    setActive(href);
+
+    window.setTimeout(() => {
+      const offset = (navInnerRef.current?.getBoundingClientRect().height ?? 0) + 28;
+      const top = href === '#home'
+        ? 0
+        : Math.max(0, window.scrollY + target.getBoundingClientRect().top - offset);
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' });
+      window.history.pushState(null, '', href);
+    }, 0);
+  }
 
   // Escape closes the phone menu.
   useEffect(() => {
@@ -69,7 +144,7 @@ export default function LandingNav() {
   }, []);
 
   return (
-    <header className="sticky top-3 z-40 px-3">
+    <header className="ihub-nav-header sticky top-3 z-40 px-3">
         <div
           className={`mx-auto max-w-6xl rounded-2xl border backdrop-blur-xl transition-all duration-300 motion-reduce:transition-none ${
             scrolled
@@ -77,8 +152,11 @@ export default function LandingNav() {
               : 'border-white/70 bg-white/70 shadow-[0_6px_20px_-12px_rgba(15,23,42,0.18)]'
           }`}
         >
-        <div className="flex min-h-[3.75rem] items-center justify-between gap-2 py-1.5 pl-3 pr-2 sm:pl-5 sm:pr-2.5">
-          <a href={`${BASE_PATH}/`} className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
+        <div
+          ref={navInnerRef}
+          className="ihub-nav-inner flex min-h-[3.75rem] items-center justify-between gap-2 py-1.5 pl-3 pr-2 sm:pl-5 sm:pr-2.5"
+        >
+          <a href={`${BASE_PATH}/`} className={`ihub-nav-logo shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
             <img
               src={`${BASE_PATH}/iihub-logo-new.png`}
               alt="I2HUB - Indian Innovators Hub"
@@ -88,15 +166,16 @@ export default function LandingNav() {
             />
           </a>
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-0.5 lg:flex">
             {NAV_LINKS.map((link) => {
               const isActive = active === link.href;
               return (
                 <a
                   key={link.href}
                   href={link.href}
+                  onClick={(event) => handleNavClick(event, link.href)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`relative cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-colors duration-200 motion-reduce:transition-none ${FOCUS} ${
+                  className={`relative cursor-pointer whitespace-nowrap rounded-xl px-1 py-2 text-xs font-medium transition-colors duration-200 motion-reduce:transition-none xl:px-2 xl:text-sm ${FOCUS} ${
                     isActive
                       ? 'bg-indigo-50 text-indigo-700'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -108,32 +187,20 @@ export default function LandingNav() {
             })}
           </nav>
 
-          <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-            <PreviewButton
-              className={`group inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-white/80 px-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 hover:shadow motion-reduce:transition-none sm:px-4 ${FOCUS}`}
+          <div className="ihub-nav-actions flex min-w-0 items-center gap-1 sm:gap-[5px]">
+            <GlassButton
+              className={`ihub-glass-nav ihub-nav-login min-h-9 text-[13px] font-semibold ${FOCUS}`}
+              icon={<LogIn />}
             >
               Log in
-              <svg
-                viewBox="0 0 24 24"
-                className="hidden h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none sm:block"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                <path d="M10 17l5-5-5-5" />
-                <path d="M15 12H3" />
-              </svg>
-            </PreviewButton>
-            <PreviewButton
-              className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-colors duration-200 hover:bg-indigo-700 motion-reduce:transition-none sm:px-4 ${FOCUS}`}
+            </GlassButton>
+            <GlassButton
+              className={`ihub-glass-nav ihub-nav-signup min-h-9 text-[13px] font-semibold ${FOCUS}`}
+              icon={<UserPlus />}
             >
               Sign up
               <span className="hidden sm:inline">&nbsp;free</span>
-            </PreviewButton>
+            </GlassButton>
             <LandingThemeToggle />
 
             <button
@@ -142,23 +209,13 @@ export default function LandingNav() {
               aria-expanded={menuOpen}
               aria-controls="landing-mobile-menu"
               onClick={() => setMenuOpen((open) => !open)}
-              className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 motion-reduce:transition-none lg:hidden ${FOCUS}`}
+              className={`ihub-nav-menu inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 motion-reduce:transition-none lg:hidden ${FOCUS}`}
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                {menuOpen ? (
-                  <path d="M6 6l12 12M18 6L6 18" />
-                ) : (
-                  <path d="M4 7h16M4 12h16M4 17h16" />
-                )}
-              </svg>
+              {menuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
@@ -174,7 +231,8 @@ export default function LandingNav() {
                 <li key={link.href}>
                   <a
                     href={link.href}
-                    onClick={() => setMenuOpen(false)}
+                    onClick={(event) => handleNavClick(event, link.href)}
+                    aria-current={active === link.href ? 'true' : undefined}
                     className={`flex min-h-[48px] items-center rounded-xl px-4 text-base font-medium ${FOCUS} ${
                       active === link.href
                         ? 'bg-indigo-50 text-indigo-700'
